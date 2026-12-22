@@ -17,7 +17,10 @@ class UsbIap2LinkChannel(
 ) : Iap2LinkChannel {
 
     private val engineLock = Any()
-    private val engine = Iap2LinkEngine(reliableTransport = true)
+    private val engine = Iap2LinkEngine(
+        reliableTransport = true,
+        allowControlSessionLinkAck = true,
+    )
     private val controlQueue = LinkedBlockingQueue<ByteArray>()
     private val fileTransferQueue = LinkedBlockingQueue<Iap2LinkEngine.Event.FileTransfer>()
     private val closed = AtomicBoolean(false)

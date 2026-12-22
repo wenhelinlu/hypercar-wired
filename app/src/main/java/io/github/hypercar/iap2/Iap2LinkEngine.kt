@@ -44,6 +44,7 @@ class Iap2LinkEngine(
     private val acceptWifiSynAckConfirmation: Boolean = false,
     private val lincolnBootstrapAckDelay: Boolean = false,
     private val id9Wifi: Boolean = false,
+    private val allowControlSessionLinkAck: Boolean = false,
 ) {
     private val receivePacketLimit = if (reliableTransport) MAX_PACKET_BYTES else rfcommReceivePacketLimit
 
@@ -1063,7 +1064,9 @@ class Iap2LinkEngine(
                     (echo.writeTicket != 0L && writtenSynAck == echo.writeTicket)
                 if (ack != echo.ownSequence || !echoWasWritten) return
                 if (control != CONTROL_ACKNOWLEDGEMENT) return
-                val linkAck = payload == null && sessionId == 0 && sequence == echo.peerSequence
+                val linkAck = payload == null &&
+                    (sessionId == 0 || (allowControlSessionLinkAck && sessionId == controlSessionId())) &&
+                    sequence == echo.peerSequence
                 val negotiatedEa = reliableTransport && echo.reply.sessions.any {
                     it.id == sessionId && it.kind == EA_COMPATIBILITY_SESSION.kind && it.version == EA_COMPATIBILITY_SESSION.version
                 }

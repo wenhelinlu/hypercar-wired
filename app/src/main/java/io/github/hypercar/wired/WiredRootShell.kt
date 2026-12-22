@@ -51,6 +51,7 @@ object WiredRootShell {
     val readyState: StateFlow<Boolean> = _readyState.asStateFlow()
 
     private val startingHelper = AtomicBoolean(false)
+    @Volatile private var lastStartAttemptMs = 0L
 
     val isReady: Boolean
         get() = execBinder?.isBinderAlive == true
@@ -89,14 +90,17 @@ object WiredRootShell {
      */
     fun ensureStarted(context: Context) {
         if (isReady && isSpikeConnected) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastStartAttemptMs < 10_000L) return
         if (!startingHelper.compareAndSet(false, true)) return
+        lastStartAttemptMs = now
         val appCtx = context.applicationContext
         Thread({
             try {
                 if (isReady && isSpikeConnected) return@Thread
                 val apkPath = appCtx.applicationInfo.sourceDir?.takeIf { it.isNotBlank() } ?: return@Thread
                 val sockPath = "${appCtx.cacheDir.absolutePath}/carplay_audio.sock"
-                val cmd = "if ! pgrep -f io.github.hypercar.wired.WiredAudioHelper >/dev/null 2>&1; then " +
+                val cmd = "if ! pgrep -f 'app_process64 / io.github.hypercar.wired.[W]iredAudioHelper' >/dev/null 2>&1; then " +
                     "CLASSPATH='$apkPath' setsid app_process64 / io.github.hypercar.wired.WiredAudioHelper '$sockPath' " +
                     ">/data/local/tmp/wired_audio_helper.log 2>&1 </dev/null & fi"
                 val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()

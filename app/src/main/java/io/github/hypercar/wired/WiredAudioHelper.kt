@@ -1,0 +1,97 @@
+package io.github.hypercar.wired
+
+import android.content.Context
+import android.net.LocalServerSocket
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
+import android.os.Binder
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import io.github.hypercar.spike.ShellPlaybackAudio
+import java.io.File
+import java.io.IOException
+
+/**
+ * Standalone Root/Shell (`app_process64`) helper that captures system playback audio
+ * via `REMOTE_SUBMIX` (48kHz stereo PCM16 LE) using HyperCar's existing [ShellPlaybackAudio]
+ * — zero Shizuku, zero MediaProjection popup.
+ *
+ * Launch (from root/m4-start.sh as uid=2000 or uid=0):
+ *   APK=$(pm path io.github.hypercar | sed 's/^package://')
+ *   CLASSPATH="$APK" app_process64 / io.github.hypercar.wired.WiredAudioHelper /data/data/io.github.hypercar/cache/carplay_audio.sock
+ */
+object WiredAudioHelper {
+    private const val DEFAULT_SOCKET = "/data/data/io.github.hypercar/cache/carplay_audio.sock"
+    private const val CHUNK_BYTES = 3840 // 960 stereo frames = 20ms at 48kHz PCM16
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val sockPath = args.firstOrNull()?.takeIf { it.isNotBlank() } ?: DEFAULT_SOCKET
+        println("[audio-helper] starting uid=${android.os.Process.myUid()} sock=$sockPath")
+        Looper.prepareMainLooper()
+        val ctx = obtainSystemContext()
+        println("[audio-helper] system context ok: pkg=${ctx.packageName}")
+
+        File(sockPath).delete()
+        val bindSock = LocalSocket(LocalSocket.SOCKET_STREAM)
+        bindSock.bind(LocalSocketAddress(sockPath, LocalSocketAddress.Namespace.FILESYSTEM))
+        val fd = bindSock.fileDescriptor ?: error("bindSock returned null fd")
+        Os.listen(fd, 4)
+        val server = LocalServerSocket(fd)
+        println("[audio-helper] listening on $sockPath")
+
+        val capture = ShellPlaybackAudio()
+        while (true) {
+            val client = try {
+                server.accept()
+            } catch (e: IOException) {
+                println("[audio-helper] accept failed: ${e.message}")
+                break
+            }
+            println("[audio-helper] client connected")
+            val owner = Binder()
+            val pfd = capture.start(ctx, owner, timedMedia = false)
+            if (pfd == null) {
+                println("[audio-helper] ShellPlaybackAudio.start failed: ${capture.status}")
+                runCatching { client.close() }
+                Thread.sleep(500L)
+                continue
+            }
+            println("[audio-helper] capture active: ${capture.status}")
+            var chunks = 0L
+            try {
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                    val out = client.outputStream
+                    val buf = ByteArray(CHUNK_BYTES)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        chunks++
+                        if (chunks == 1L || chunks % 250L == 0L) {
+                            println("[audio-helper] streamed chunk #$chunks (${n}B) status=${capture.status}")
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                println("[audio-helper] stream ended: ${e.message}")
+            } finally {
+                runCatching { capture.stop() }
+                runCatching { client.close() }
+                println("[audio-helper] capture stopped (phone speaker restored), chunks=$chunks")
+            }
+        }
+        runCatching { capture.stop() }
+        runCatching { server.close() }
+        runCatching { bindSock.close() }
+    }
+
+    private fun obtainSystemContext(): Context {
+        val atClass = Class.forName("android.app.ActivityThread")
+        val sysMain = atClass.getDeclaredMethod("systemMain").apply { isAccessible = true }
+        val at = sysMain.invoke(null) ?: error("ActivityThread.systemMain returned null")
+        val getSysCtx = atClass.getDeclaredMethod("getSystemContext").apply { isAccessible = true }
+        return getSysCtx.invoke(at) as Context
+    }
+}

@@ -50,6 +50,7 @@ object WiredUsbController {
     @Volatile private var activeEnableTone: Boolean = false
     @Volatile private var testEncoder: WiredTestPatternEncoder? = null
     @Volatile private var testTone: WiredTestTone? = null
+    @Volatile private var sysAudio: WiredSystemAudioClient? = null
     @Volatile private var uiCaster: SpikeCaster? = null
     @Volatile private var privateHome: CarHomePresentation? = null
 
@@ -182,6 +183,11 @@ object WiredUsbController {
         } catch (_: Throwable) {
         }
         uiCaster = null
+        try {
+            sysAudio?.stop()
+        } catch (_: Throwable) {
+        }
+        sysAudio = null
         try {
             testTone?.stop()
         } catch (_: Throwable) {
@@ -443,10 +449,18 @@ object WiredUsbController {
 
     @Synchronized
     private fun startVideoOutput(appCtx: Context) {
-        if (activeEnableTone && testTone == null) {
-            val tone = WiredTestTone(log = ::log)
-            testTone = tone
-            tone.start()
+        if (activeEnableAudio) {
+            if (activeEnableTone) {
+                if (testTone == null) {
+                    val tone = WiredTestTone(log = ::log)
+                    testTone = tone
+                    tone.start()
+                }
+            } else if (sysAudio == null) {
+                val client = WiredSystemAudioClient(log = ::log)
+                sysAudio = client
+                client.start()
+            }
         }
         if (testEncoder != null || uiCaster != null) return
         if (activeVideoMode == "ui") {

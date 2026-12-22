@@ -1,12 +1,17 @@
 package io.github.hypercar.wired
 
+import android.content.Context
 import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
 import android.util.Log
 import io.github.hypercar.shizuku.ExecResult
 import io.github.hypercar.spike.ISpikeShell
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -42,6 +47,11 @@ object WiredRootShell {
         clear()
     }
 
+    private val _readyState = MutableStateFlow(false)
+    val readyState: StateFlow<Boolean> = _readyState.asStateFlow()
+
+    private val startingHelper = AtomicBoolean(false)
+
     val isReady: Boolean
         get() = execBinder?.isBinderAlive == true
 
@@ -60,6 +70,7 @@ object WiredRootShell {
                 deathBinder = target
             }
         }
+        _readyState.value = isReady
         Log.i(TAG, "root shell attached: exec=${isReady} spike=${isSpikeConnected}")
     }
 
@@ -68,6 +79,44 @@ object WiredRootShell {
         clearDeathLocked()
         spikeShell = null
         execBinder = null
+        _readyState.value = false
+    }
+
+    /**
+     * Best-effort auto-launch of [WiredAudioHelper] via `su` when the user opens HyperCar
+     * directly (without `m4-start.sh`). If KernelSU has not granted root to this app, this
+     * returns silently and leaves normal Shizuku mode untouched.
+     */
+    fun ensureStarted(context: Context) {
+        if (isReady && isSpikeConnected) return
+        if (!startingHelper.compareAndSet(false, true)) return
+        val appCtx = context.applicationContext
+        Thread({
+            try {
+                if (isReady && isSpikeConnected) return@Thread
+                val apkPath = appCtx.applicationInfo.sourceDir?.takeIf { it.isNotBlank() } ?: return@Thread
+                val sockPath = "${appCtx.cacheDir.absolutePath}/carplay_audio.sock"
+                val cmd = "if ! pgrep -f io.github.hypercar.wired.WiredAudioHelper >/dev/null 2>&1; then " +
+                    "CLASSPATH='$apkPath' setsid app_process64 / io.github.hypercar.wired.WiredAudioHelper '$sockPath' " +
+                    ">/data/local/tmp/wired_audio_helper.log 2>&1 </dev/null & fi"
+                val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+                val finished = proc.waitFor(4L, TimeUnit.SECONDS)
+                if (!finished) {
+                    proc.destroyForcibly()
+                    Log.w(TAG, "ensureStarted su timed out")
+                } else {
+                    val code = runCatching { proc.exitValue() }.getOrDefault(-1)
+                    Log.i(TAG, "ensureStarted su exit=$code")
+                }
+            } catch (t: Throwable) {
+                Log.d(TAG, "ensureStarted skipped: ${t.javaClass.simpleName}: ${t.message}")
+            } finally {
+                startingHelper.set(false)
+            }
+        }, "wired-root-autostart").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun clearDeathLocked() {

@@ -100,6 +100,7 @@ import io.github.hypercar.settings.SettingsRevision
 import io.github.hypercar.settings.SettingsStore
 import io.github.hypercar.settings.ProjectionTarget
 import io.github.hypercar.shizuku.ShizukuState
+import io.github.hypercar.wired.WiredRootShell
 import io.github.hypercar.shizuku.ShizukuTools
 import io.github.hypercar.ui.components.AdaptiveChoiceGroup
 import io.github.hypercar.ui.components.CarBrandBadge
@@ -351,12 +352,15 @@ private fun SettingsMenuItem(title: String, description: String? = null, onClick
 private fun ShizukuSection() {
     val context = LocalContext.current
     val state by ShizukuTools.status.collectAsStateWithLifecycle()
+    val rootReady by WiredRootShell.readyState.collectAsStateWithLifecycle()
+    val usingRoot = rootReady && !ShizukuTools.isShizukuGranted
 
-    val (statusText, statusColor) = when (state) {
-        ShizukuState.Ready -> stringResource(R.string.phone_shizuku_ready) to MintGreen
-        ShizukuState.NotGranted -> stringResource(R.string.phone_running_authorization_required) to AmberWarning
-        ShizukuState.NotRunning -> stringResource(R.string.phone_installed_stopped) to AmberWarning
-        ShizukuState.NotInstalled -> stringResource(R.string.phone_not_installed) to TextSecondary
+    val (statusText, statusColor) = when {
+        usingRoot -> "Root 已就绪" to MintGreen
+        state == ShizukuState.Ready -> stringResource(R.string.phone_shizuku_ready) to MintGreen
+        state == ShizukuState.NotGranted -> stringResource(R.string.phone_running_authorization_required) to AmberWarning
+        state == ShizukuState.NotRunning -> stringResource(R.string.phone_installed_stopped) to AmberWarning
+        else -> stringResource(R.string.phone_not_installed) to TextSecondary
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,7 +377,7 @@ private fun ShizukuSection() {
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = state.label(),
+                    text = if (usingRoot) "Root 特权模式（免 Shizuku）" else state.label(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary,
                     modifier = Modifier.weight(1f),
@@ -386,7 +390,7 @@ private fun ShizukuSection() {
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = state.hint(),
+                text = if (usingRoot) "已通过 Root Shell 接管虚拟屏、应用启动、触控与系统音频采集。" else state.hint(),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
                 maxLines = 3,

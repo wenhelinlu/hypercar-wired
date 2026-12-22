@@ -10,6 +10,10 @@ import kotlinx.coroutines.launch
 import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import io.github.hypercar.wired.WiredRootShell
 import moe.shizuku.server.IShizukuService
@@ -80,8 +84,11 @@ object ShizukuTools {
         { Shizuku.getBinder()?.takeIf { it.isBinderAlive } },
         { IShizukuService.Stub.asInterface(it as IBinder).checkSelfPermission() },
     )
-    val status = authorization.state
-    val isReady get() = authorization.grantedBroker != null || WiredRootShell.isReady
+    val isShizukuGranted get() = authorization.grantedBroker != null
+    val status: StateFlow<ShizukuState> = combine(authorization.state, WiredRootShell.readyState) { shizuku, rootReady ->
+        if (shizuku == ShizukuState.Ready || rootReady) ShizukuState.Ready else shizuku
+    }.stateIn(scope, SharingStarted.Eagerly, ShizukuState.NotRunning)
+    val isReady get() = isShizukuGranted || WiredRootShell.isReady
     internal val currentGrant get() = authorization.currentGrant
 
     fun init(app: android.app.Application) {
@@ -102,6 +109,7 @@ object ShizukuTools {
         scope.launch {
             if (Shizuku.getBinder()?.isBinderAlive != true) {
                 authorization.recordInstallation(isInstalled(app))
+                if (!WiredRootShell.isReady) WiredRootShell.ensureStarted(app)
                 return@launch
             }
             // A foreground refresh must observe a change made while a previous

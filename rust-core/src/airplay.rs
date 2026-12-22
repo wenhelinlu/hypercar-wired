@@ -5650,8 +5650,8 @@ struct PairingPin {
 
 fn permits_legacy_pairing(profile: &str, feature_mask: Option<i64>, initial_status: Option<u16>, has_pairing_evidence: bool) -> bool {
     // Pre-HomeKit receivers advertise a feature mask without HKPairingAndEncrypt (bit 38)
-    // and have no pairing endpoint. Only the generic profile supports this legacy transport.
-    profile == "generic" && feature_mask.is_some_and(|mask| mask & (1 << 38) == 0)
+    // and have no pairing endpoint. Only the generic and peugeot_rcc profiles support this legacy transport.
+    matches!(profile, "generic" | "peugeot_rcc") && feature_mask.is_some_and(|mask| mask & (1 << 38) == 0)
         && !has_pairing_evidence && matches!(initial_status, Some(404 | 405 | 501))
 }
 

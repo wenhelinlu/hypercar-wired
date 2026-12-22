@@ -233,6 +233,8 @@
             android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="io.github.hypercar.START_WIRED_USB" />
+                <action android:name="io.github.hypercar.REQUEST_UI" />
+                <action android:name="io.github.hypercar.FORCE_KEY_FRAME" />
                 <action android:name="io.github.hypercar.STOP_WIRED_USB" />
             </intent-filter>
         </receiver>

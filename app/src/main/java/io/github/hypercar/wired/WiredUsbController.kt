@@ -1,7 +1,12 @@
 package io.github.hypercar.wired
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import io.github.hypercar.carui.CarHomePresentation
+import io.github.hypercar.carui.CarHomeWindow
+import io.github.hypercar.carui.CarTouchFrame
 import io.github.hypercar.core.RustCoreBridge
 import io.github.hypercar.headunit.HeadUnitProfiles
 import io.github.hypercar.iap2.CarPlayEndpoint
@@ -9,6 +14,8 @@ import io.github.hypercar.iap2.Iap2SenderSession
 import io.github.hypercar.iap2.UsbIap2LinkChannel
 import io.github.hypercar.net.UsbBridgeClient
 import io.github.hypercar.net.UsbSocketProvider
+import io.github.hypercar.settings.VideoCodec
+import io.github.hypercar.spike.SpikeCaster
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -26,26 +33,39 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object WiredUsbController {
     private const val TAG = "HyperCarWired"
+    private const val VIDEO_WIDTH = 800
+    private const val VIDEO_HEIGHT = 456
+    private const val VIDEO_FPS = 30
+    private const val UI_DPI = 160
 
     private val running = AtomicBoolean(false)
+    private val main = Handler(Looper.getMainLooper())
 
     @Volatile private var worker: Thread? = null
     @Volatile private var bridge: UsbBridgeClient? = null
     @Volatile private var channel: UsbIap2LinkChannel? = null
     @Volatile private var coreStarted = false
+    @Volatile private var activeVideoMode: String = "test"
+    @Volatile private var activeEnableAudio: Boolean = false
     @Volatile private var testEncoder: WiredTestPatternEncoder? = null
+    @Volatile private var uiCaster: SpikeCaster? = null
+    @Volatile private var privateHome: CarHomePresentation? = null
 
     fun start(
         context: Context,
         socketPath: String = UsbBridgeClient.DEFAULT_SOCKET_PATH,
         observeOnly: Boolean = false,
         profileId: String = "generic",
+        videoMode: String = "test",
+        enableAudio: Boolean = false,
     ) {
         val appCtx = context.applicationContext
         if (!running.compareAndSet(false, true)) {
             Log.w(TAG, "wired session already running; ignoring duplicate start")
             return
         }
+        activeVideoMode = if (videoMode == "ui") "ui" else "test"
+        activeEnableAudio = enableAudio
         worker = Thread({
             runSession(appCtx, socketPath, observeOnly, profileId)
         }, "hypercar-wired-usb").apply {
@@ -54,12 +74,44 @@ object WiredUsbController {
         }
     }
 
+    fun requestHostUi() {
+        val ok = try {
+            RustCoreBridge.nativeRequestHostUi()
+        } catch (t: Throwable) {
+            Log.w(TAG, "nativeRequestHostUi failed: ${t.message}")
+            false
+        }
+        Log.i(TAG, "REQUEST_UI broadcast -> nativeRequestHostUi=$ok")
+    }
+
+    fun forceKeyFrame() {
+        testEncoder?.requestKeyFrame()
+        uiCaster?.requestSyncFrame()
+        main.post { CarHomeWindow.current?.refreshFrame() }
+        Log.i(TAG, "FORCE_KEY_FRAME broadcast dispatched (mode=$activeVideoMode)")
+    }
+
     fun stop() {
         if (!running.compareAndSet(true, false)) {
             Log.i(TAG, "wired session not running")
             return
         }
         Log.i(TAG, "stopping wired session...")
+        val home = privateHome
+        privateHome = null
+        if (home != null) {
+            main.post {
+                try {
+                    home.close()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        try {
+            uiCaster?.stop()
+        } catch (_: Throwable) {
+        }
+        uiCaster = null
         try {
             testEncoder?.stop()
         } catch (_: Throwable) {
@@ -236,10 +288,8 @@ object WiredUsbController {
         RustCoreBridge.setListener(object : RustCoreBridge.EventListener {
             override fun onState(state: String, detail: String) {
                 log("CORE state=$state detail=$detail")
-                if (state == "connected" && running.get() && coreStarted && testEncoder == null) {
-                    val enc = WiredTestPatternEncoder(width = 800, height = 456, fps = 30, log = ::log)
-                    testEncoder = enc
-                    enc.start()
+                if (state == "connected" && running.get() && coreStarted) {
+                    startVideoOutput(context.applicationContext)
                 }
             }
 
@@ -261,6 +311,8 @@ object WiredUsbController {
 
             override fun onForceKeyFrame() {
                 testEncoder?.requestKeyFrame()
+                uiCaster?.requestSyncFrame()
+                main.post { CarHomeWindow.current?.refreshFrame() }
             }
         })
 
@@ -273,6 +325,13 @@ object WiredUsbController {
                 action: Int,
                 pointers: IntArray,
             ) {
+                if (privateHome != null) {
+                    val frame = CarTouchFrame.fromNative(action, pointers) ?: return
+                    main.post {
+                        CarHomeWindow.current?.dispatchCarTouch(frame)
+                    }
+                    return
+                }
                 if (pointers.size >= 3) {
                     val x = pointers[1].toFloat()
                     val y = pointers[2].toFloat()
@@ -288,12 +347,15 @@ object WiredUsbController {
             .put("device_name", "HyperCar")
             .put("car_ip", scopedHost)
             .put("airplay_port", port)
-            .put("width", 800)
-            .put("height", 456)
-            .put("fps", 30)
+            .put("width", VIDEO_WIDTH)
+            .put("height", VIDEO_HEIGHT)
+            .put("fps", VIDEO_FPS)
             .put("video_codec", "h264")
             .put("screen_resource_lifecycle", false)
-            .put("enable_audio", false)
+            .put("enable_audio", activeEnableAudio)
+            .apply {
+                if (activeEnableAudio) put("audio_codec", "pcm")
+            }
             .put("head_unit_profile", profileId)
             .put("skip_bluetooth_handoff", true)
             .put("identity_path", identityFile.absolutePath)
@@ -301,6 +363,71 @@ object WiredUsbController {
 
         val started = RustCoreBridge.nativeStart(cfgJson, fd, UsbSocketProvider(client))
         coreStarted = started
-        log("RustCoreBridge.nativeStart returned $started (profile=$profileId)")
+        log("RustCoreBridge.nativeStart returned $started (profile=$profileId mode=$activeVideoMode audio=$activeEnableAudio)")
+    }
+
+    @Synchronized
+    private fun startVideoOutput(appCtx: Context) {
+        if (testEncoder != null || uiCaster != null) return
+        if (activeVideoMode == "ui") {
+            try {
+                val engineToken = RustCoreBridge.nativeVoiceKeyToken()
+                if (engineToken == 0L) {
+                    log("UI mode unavailable (engineToken=0); falling back to test card")
+                } else {
+                    RustCoreBridge.nativeSetVideoSize(VIDEO_WIDTH, VIDEO_HEIGHT, engineToken)
+                    val caster = SpikeCaster(
+                        width = VIDEO_WIDTH,
+                        height = VIDEO_HEIGHT,
+                        fps = VIDEO_FPS,
+                        bitrate = 4_000_000,
+                        tag = "HyperCarWiredUI",
+                        preferredCodec = VideoCodec.H264,
+                        receiverRateLimited = true,
+                        engineToken = engineToken,
+                        projectionTimestamps = true,
+                    )
+                    val encInfo = caster.startEncoder()
+                    val surface = caster.encoderSurface
+                    if (surface == null) {
+                        caster.stop()
+                        log("UI mode encoder has no InputSurface; falling back to test card")
+                    } else {
+                        uiCaster = caster
+                        main.post {
+                            if (!running.get() || uiCaster !== caster) {
+                                runCatching { caster.stop() }
+                                return@post
+                            }
+                            try {
+                                val pres = CarHomePresentation.open(appCtx, surface, VIDEO_WIDTH, VIDEO_HEIGHT, UI_DPI)
+                                privateHome = pres
+                                caster.setPushing(true)
+                                caster.requestSyncFrame()
+                                log("UI mode started via private CarHomePresentation display=${pres.displayId} ${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS} ($encInfo)")
+                            } catch (t: Throwable) {
+                                Log.e(TAG, "CarHomePresentation.open failed; falling back to test card", t)
+                                runCatching { caster.stop() }
+                                if (uiCaster === caster) uiCaster = null
+                                startTestCard()
+                            }
+                        }
+                        return
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "UI mode start failed; falling back to test card", t)
+                runCatching { uiCaster?.stop() }
+                uiCaster = null
+            }
+        }
+        startTestCard()
+    }
+
+    private fun startTestCard() {
+        if (!running.get() || testEncoder != null) return
+        val enc = WiredTestPatternEncoder(width = VIDEO_WIDTH, height = VIDEO_HEIGHT, fps = VIDEO_FPS, log = ::log)
+        testEncoder = enc
+        enc.start()
     }
 }

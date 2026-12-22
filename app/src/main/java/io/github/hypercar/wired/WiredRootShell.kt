@@ -100,9 +100,10 @@ object WiredRootShell {
                 if (isReady && isSpikeConnected) return@Thread
                 val apkPath = appCtx.applicationInfo.sourceDir?.takeIf { it.isNotBlank() } ?: return@Thread
                 val sockPath = "${appCtx.cacheDir.absolutePath}/carplay_audio.sock"
-                val cmd = "if ! pgrep -f 'app_process64 / io.github.hypercar.wired.[W]iredAudioHelper' >/dev/null 2>&1; then " +
+                val pidFile = "/data/local/tmp/wired_audio_helper.pid"
+                val cmd = "if [ ! -f '$pidFile' ] || ! kill -0 \$(cat '$pidFile' 2>/dev/null) 2>/dev/null; then " +
                     "CLASSPATH='$apkPath' setsid app_process64 / io.github.hypercar.wired.WiredAudioHelper '$sockPath' " +
-                    ">/data/local/tmp/wired_audio_helper.log 2>&1 </dev/null & fi"
+                    ">/data/local/tmp/wired_audio_helper.log 2>&1 </dev/null & echo \$! > '$pidFile'; fi"
                 val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
                 val finished = proc.waitFor(4L, TimeUnit.SECONDS)
                 if (!finished) {

@@ -697,6 +697,9 @@ object MapController {
      * 高德界面实时跟手触摸：DOWN/MOVE/UP 立即异步注入 D2（mode=ASYNC），不再等松手重放。
      * 顶部下滑退出；右侧工具栏的手势由本层消费，避免同时点到地图。
      */
+    internal fun onWiredTouch(frame: CarTouchFrame): Boolean =
+        onTouch(frame, touchPage.snapshot()) { true }
+
     internal fun onTouch(frame: CarTouchFrame, page: CarTouchPage.Stamp, grantCurrent: () -> Boolean): Boolean {
         if (!page.map || touchPage.snapshot() != page ||
             (frame.masked != MotionEvent.ACTION_CANCEL && !fullscreenInputActive)) return false

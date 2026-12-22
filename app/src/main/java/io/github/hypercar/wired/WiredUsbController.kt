@@ -576,6 +576,10 @@ object WiredUsbController {
             ) {
                 if (privateHome != null) {
                     val frame = CarTouchFrame.fromNative(action, pointers) ?: return
+                    if (MapController.mapActive) {
+                        MapController.onWiredTouch(frame)
+                        return
+                    }
                     main.post {
                         CarHomeWindow.current?.dispatchCarTouch(frame)
                     }

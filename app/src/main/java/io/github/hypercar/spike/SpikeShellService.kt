@@ -110,7 +110,10 @@ class SpikeShellService @JvmOverloads constructor(context: Context? = null) : IS
         finally { idle.end(SystemClock.elapsedRealtime()) }
     }
 
+    @Volatile var disableIdleRetirement: Boolean = false
+
     private fun retireIfIdle() {
+        if (disableIdleRetirement) return
         val checkStarted = SystemClock.elapsedRealtime()
         val displayInUse = synchronized(lock) { displays.isNotEmpty() || physicalScreenOff }
         if (displayInUse || playbackAudio.hasActiveCapture() || splitPlaybackAudio.hasActiveCapture() ||

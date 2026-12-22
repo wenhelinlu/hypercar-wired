@@ -241,6 +241,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- Zero-Shizuku root shell binder handoff from WiredAudioHelper (uid=0) -->
+        <provider
+            android:name=".wired.WiredShellProvider"
+            android:authorities="io.github.hypercar.wired.shell"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <receiver
             android:name=".autowake.CarBluetoothReceiver"
             android:exported="true">

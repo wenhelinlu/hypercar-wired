@@ -15,6 +15,7 @@ import io.github.hypercar.carui.AmapEntry
 import io.github.hypercar.carui.MapPresentation
 import io.github.hypercar.core.CarWithMapIdentity
 import io.github.hypercar.core.RustCoreBridge
+import io.github.hypercar.wired.WiredRootShell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -96,9 +97,12 @@ object SpikeShell {
         ConnectedBinding(ticket, bound, broker)
     }
 
+    private fun activeService(): ISpikeShell? =
+        service ?: WiredRootShell.spikeShell?.takeIf { it.asBinder().isBinderAlive }
+
     internal val userServiceBinder: IBinder? get() = currentBinding()?.service?.asBinder()
 
-    fun isConnected(): Boolean = userServiceBinder != null
+    fun isConnected(): Boolean = userServiceBinder != null || WiredRootShell.isSpikeConnected
 
     internal fun divertedPlaybackCounts(): IntArray? {
         val bound = currentBinding() ?: return null
@@ -297,6 +301,9 @@ object SpikeShell {
             if (confirmCurrentHost(::currentBinding) { confirmHost(it.service, 750) }) {
                 requestOutputJournal()
                 return@withLock "已连接"
+            }
+            if (Shizuku.getBinder()?.isBinderAlive != true && WiredRootShell.isSpikeConnected) {
+                return@withLock "已连接 (root)"
             }
             if (!current()) return@withLock "expired"
             disconnect()
@@ -567,7 +574,7 @@ object SpikeShell {
     internal data class MediaCardDisplay(val id: Int, val owner: ISpikeShell)
 
     internal fun createMediaCardDisplay(surface: Surface, width: Int, height: Int, dpi: Int) = runCatching {
-        val owner = checkNotNull(service) { "shell disconnected" }
+        val owner = checkNotNull(activeService()) { "shell disconnected" }
         val result = owner.createDisplay(displayOwner, surface, width, height, dpi, 0, MEDIA_CARD_DISPLAY_NAME)
         val id = result.removePrefix("OK id=").substringBefore(' ').toIntOrNull()
         check(id != null && id > 0) { result }
@@ -576,12 +583,13 @@ object SpikeShell {
 
     /** P2：只释放指定副屏（D1/D2 并存）。 */
     fun releaseDisplay(displayId: Int): String = runCatching {
-        service?.releaseDisplayById(displayId) ?: "ERR 未连接"
+        activeService()?.releaseDisplayById(displayId) ?: "ERR 未连接"
     }.getOrElse { "ERR ${it.javaClass.simpleName}: ${it.message}" }
 
     /** Delayed cleanup must call the checked service even if Shizuku rebinds during the RPC. */
     internal fun releaseDisplay(displayId: Int, owner: IBinder): String = runCatching {
         val bound = currentBinding()?.service?.takeIf { it.asBinder() == owner }
+            ?: WiredRootShell.spikeShell?.takeIf { it.asBinder() == owner && it.asBinder().isBinderAlive }
             ?: return "ERR display owner changed"
         bound.releaseDisplayById(displayId)
     }.getOrElse { "ERR ${it.javaClass.simpleName}: ${it.message}" }
@@ -615,7 +623,7 @@ object SpikeShell {
         call("consoleKey") { it.consoleKey(displayId, keyCode, metaState) }
 
     private inline fun call(name: String, block: (ISpikeShell) -> String): String =
-        runCatching { service?.let(block) ?: "ERR 未连接" }.getOrElse {
+        runCatching { activeService()?.let(block) ?: "ERR 未连接" }.getOrElse {
             "ERR $name ${it.javaClass.simpleName}: ${it.message}"
         }
 

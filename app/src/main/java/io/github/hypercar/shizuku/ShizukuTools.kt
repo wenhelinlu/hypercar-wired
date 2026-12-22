@@ -11,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.hypercar.wired.WiredRootShell
 import moe.shizuku.server.IShizukuService
 import java.io.FileInputStream
 import java.util.concurrent.TimeUnit
@@ -80,7 +81,7 @@ object ShizukuTools {
         { IShizukuService.Stub.asInterface(it as IBinder).checkSelfPermission() },
     )
     val status = authorization.state
-    val isReady get() = authorization.grantedBroker != null
+    val isReady get() = authorization.grantedBroker != null || WiredRootShell.isReady
     internal val currentGrant get() = authorization.currentGrant
 
     fun init(app: android.app.Application) {
@@ -212,7 +213,12 @@ object ShizukuTools {
 
     private fun doExec(command: String, timeoutMs: Long, canStart: (() -> Boolean)? = null): ExecResult {
         val binder = rikka.shizuku.Shizuku.getBinder()
-            ?: return ExecResult(-1, "", "Shizuku 未连接")
+        if (binder == null || !binder.isBinderAlive) {
+            if (WiredRootShell.isReady) {
+                return WiredRootShell.exec(command, timeoutMs, canStart)
+            }
+            return ExecResult(-1, "", "Shizuku 未连接")
+        }
         return try {
             val service = IShizukuService.Stub.asInterface(binder)
             if (canStart?.invoke() == false) return ExecResult(-1, "", "启动请求已失效")

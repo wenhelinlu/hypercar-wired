@@ -4,11 +4,14 @@ import android.content.Context
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
+import android.net.Uri
 import android.os.Binder
+import android.os.Bundle
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import io.github.hypercar.spike.ShellPlaybackAudio
+import io.github.hypercar.spike.SpikeShellService
 import java.io.File
 import java.io.IOException
 
@@ -33,6 +36,9 @@ object WiredAudioHelper {
         val ctx = obtainSystemContext()
         println("[audio-helper] system context ok: pkg=${ctx.packageName}")
 
+        // Push zero-Shizuku Root shell (SpikeShellService + exec) to the app process.
+        val shellBridge = startRootShellBridge(ctx)
+
         File(sockPath).delete()
         val bindSock = LocalSocket(LocalSocket.SOCKET_STREAM)
         bindSock.bind(LocalSocketAddress(sockPath, LocalSocketAddress.Namespace.FILESYSTEM))
@@ -50,6 +56,7 @@ object WiredAudioHelper {
                 break
             }
             println("[audio-helper] client connected")
+            shellBridge?.tryAttachAsync(ctx)
             val owner = Binder()
             val pfd = capture.start(ctx, owner, timedMedia = false)
             if (pfd == null) {
@@ -93,5 +100,61 @@ object WiredAudioHelper {
         val at = sysMain.invoke(null) ?: error("ActivityThread.systemMain returned null")
         val getSysCtx = atClass.getDeclaredMethod("getSystemContext").apply { isAccessible = true }
         return getSysCtx.invoke(at) as Context
+    }
+
+    private class RootShellBridge(
+        private val spikeShell: SpikeShellService,
+        private val execStub: WiredRootShell.RootExecStub,
+    ) {
+        private val uri = Uri.parse("content://${WiredRootShell.AUTHORITY}")
+
+        fun attachOnce(sysCtx: Context): Boolean {
+            return try {
+                val bundle = Bundle().apply {
+                    putBinder(WiredRootShell.EXTRA_SPIKE_SHELL, spikeShell.asBinder())
+                    putBinder(WiredRootShell.EXTRA_EXEC, execStub)
+                }
+                val res = sysCtx.contentResolver.call(uri, WiredRootShell.METHOD_ATTACH, null, bundle)
+                val ok = res?.getBoolean("ok", false) == true
+                println("[shell-bridge] attach ok=$ok exec=${res?.getBoolean("exec")} spike=${res?.getBoolean("spike")}")
+                ok
+            } catch (t: Throwable) {
+                println("[shell-bridge] attach failed: ${t.javaClass.simpleName}: ${t.message}")
+                false
+            }
+        }
+
+        fun tryAttachAsync(sysCtx: Context) {
+            Thread({ attachOnce(sysCtx) }, "wired-shell-attach").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
+    private fun startRootShellBridge(sysCtx: Context): RootShellBridge? {
+        return try {
+            val appCtx = sysCtx.createPackageContext("io.github.hypercar", Context.CONTEXT_IGNORE_SECURITY)
+            val appUid = appCtx.applicationInfo.uid
+            val spike = SpikeShellService(appCtx).apply {
+                disableIdleRetirement = true
+            }
+            val exec = WiredRootShell.RootExecStub(appUid)
+            val bridge = RootShellBridge(spike, exec)
+            println("[shell-bridge] initialized for io.github.hypercar uid=$appUid")
+            Thread({
+                for (attempt in 1..15) {
+                    if (bridge.attachOnce(sysCtx)) return@Thread
+                    Thread.sleep(1_000L)
+                }
+            }, "wired-shell-init").apply {
+                isDaemon = true
+                start()
+            }
+            bridge
+        } catch (t: Throwable) {
+            println("[shell-bridge] init failed (audio unaffected): ${t.javaClass.simpleName}: ${t.message}")
+            null
+        }
     }
 }

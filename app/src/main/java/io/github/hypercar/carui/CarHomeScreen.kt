@@ -82,7 +82,8 @@ import kotlinx.coroutines.flow.first
 
 private val White = Color(0xFFF7F7FC)
 private val Muted = Color(0xFFC2C4D4)
-private val CardShape = RoundedCornerShape(26.dp)
+private val CardShape = RoundedCornerShape(18.dp)
+private val ExpandedAppShape = RoundedCornerShape(12.dp)
 private val DockSideWidth = 82.dp
 private val DockBottomHeight = 68.dp
 private val DockButtonSize = 56.dp
@@ -529,7 +530,7 @@ private fun CarHomeContent(
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         key(projection) {
                             ProjectedMediaPanel(
-                                projection, Modifier.fillMaxSize().clip(CardShape), interactive = projectionInteractive,
+                                projection, Modifier.fillMaxSize().clip(ExpandedAppShape), interactive = projectionInteractive,
                                 showClose = !projectingWeChat,
                             ) {
                                 if (projection.isMusicPlayer) closeMusicCard()
@@ -776,7 +777,7 @@ private fun MapCard(modifier: Modifier, limited: Boolean, interactive: Boolean =
     }
     Box(
         modifier
-            .carGlassFrame(26.dp)
+            .carGlassFrame(18.dp)
             .border(
                 width = 0.85.dp,
                 color = Color.White.copy(alpha = if (CarDark) 0.14f else 0.46f),
@@ -1013,7 +1014,7 @@ private fun MusicCard(
             color = Color.White.copy(alpha = if (themeDark) 0.16f else 0.45f),
             shape = CardShape,
         )
-        else -> modifier.carGlass(26.dp, CarGlass.Page).border(
+        else -> modifier.carGlass(18.dp, CarGlass.Page).border(
             width = 0.85.dp,
             color = Color.White.copy(alpha = if (themeDark) 0.14f else 0.46f),
             shape = CardShape,

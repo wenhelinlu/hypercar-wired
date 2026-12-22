@@ -105,6 +105,8 @@
         <package android:name="com.google.android.apps.youtube.music" />
         <package android:name="cmccwm.mobilemusic" />
         <package android:name="com.huawei.music" />
+        <package android:name="com.md3music.md3music" />
+        <package android:name="com.tiana.music" />
         <package android:name="com.ss.android.ugc.aweme" />
         <package android:name="com.phoenix.read" />
         <package android:name="com.smile.gifmaker" />

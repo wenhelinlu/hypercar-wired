@@ -31,6 +31,8 @@ object MusicApps {
         "com.google.android.apps.youtube.music", // YouTube Music
         "cmccwm.mobilemusic",       // 咪咕音乐
         "com.huawei.music",         // 华为音乐
+        "com.md3music.md3music",    // MD3 Music
+        "com.tiana.music",          // Tiana Music
     )
 
     internal fun isKnownPlayer(packageName: String) = packageName in CANDIDATES

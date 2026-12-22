@@ -53,6 +53,10 @@ object CarUiCaster {
     private var height = 720
     @Volatile var plan = io.github.hypercar.settings.VideoEncodingPlan.fit(2560, 744)
         private set
+
+    internal fun setPlanForWired(width: Int, height: Int) {
+        plan = io.github.hypercar.settings.VideoEncodingPlan.fit(width, height)
+    }
     val DPI: Int get() = plan.densityDpi
 
     private val main = Handler(Looper.getMainLooper())

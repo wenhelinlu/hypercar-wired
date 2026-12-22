@@ -662,7 +662,7 @@ object WiredUsbController {
                                 return@post
                             }
                             try {
-                                CarUiCaster.plan = VideoEncodingPlan.fit(VIDEO_WIDTH, VIDEO_HEIGHT)
+                                CarUiCaster.setPlanForWired(VIDEO_WIDTH, VIDEO_HEIGHT)
                                 val pres = CarHomePresentation.open(appCtx, surface, VIDEO_WIDTH, VIDEO_HEIGHT, UI_DPI)
                                 privateHome = pres
                                 caster.setPushing(true)

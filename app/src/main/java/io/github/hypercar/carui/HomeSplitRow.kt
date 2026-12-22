@@ -44,7 +44,7 @@ internal fun HomeSplitRow(
             val (x, preview, committed) = bounds
             val zoom = (preview.toFloat() / committed.coerceAtLeast(1)).coerceAtLeast(1f)
             Box(Modifier.absoluteOffset { IntOffset(x, 0) }.width(with(density) { preview.toDp() })
-                .fillMaxHeight().clip(RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
+                .fillMaxHeight().clip(RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
                 content(Modifier.requiredWidth(with(density) { committed.toDp() }).fillMaxHeight()
                     .graphicsLayer { scaleX = zoom; scaleY = zoom })
             }

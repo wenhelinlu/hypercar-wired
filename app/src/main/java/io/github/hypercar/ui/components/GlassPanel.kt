@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.hypercar.ui.theme.ElectricCyan
 import io.github.hypercar.ui.theme.LocalAppPalette
 import io.github.hypercar.ui.theme.LocalGlass
 import io.github.hypercar.ui.theme.TextSecondary

@@ -19,8 +19,12 @@ import io.github.hypercar.net.UsbBridgeClient
 import io.github.hypercar.net.UsbSocketProvider
 import io.github.hypercar.settings.VideoCodec
 import io.github.hypercar.spike.SpikeCaster
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -40,6 +44,20 @@ object WiredUsbController {
     private const val VIDEO_HEIGHT = 456
     private const val VIDEO_FPS = 30
     private const val UI_DPI = 160
+
+    data class WiredState(
+        val running: Boolean = false,
+        val busy: Boolean = false,
+        val phase: String = "待机",
+        val lastLog: String = "",
+        val profileId: String = "peugeot_rcc",
+        val mode: String = "ui",
+        val audioEnabled: Boolean = true,
+        val toneEnabled: Boolean = false,
+    )
+
+    private val _state = MutableStateFlow(WiredState())
+    val state: StateFlow<WiredState> = _state.asStateFlow()
 
     private val running = AtomicBoolean(false)
     private val main = Handler(Looper.getMainLooper())
@@ -74,6 +92,15 @@ object WiredUsbController {
         activeVideoMode = if (videoMode == "ui") "ui" else "test"
         activeEnableAudio = enableAudio
         activeEnableTone = enableTone && enableAudio
+        _state.value = _state.value.copy(
+            running = true,
+            busy = false,
+            phase = "正在连接 carplay-usbd",
+            profileId = profileId,
+            mode = activeVideoMode,
+            audioEnabled = activeEnableAudio,
+            toneEnabled = activeEnableTone,
+        )
         worker = Thread({
             runSession(appCtx, socketPath, observeOnly, profileId)
         }, "hypercar-wired-usb").apply {
@@ -181,6 +208,7 @@ object WiredUsbController {
             return
         }
         Log.i(TAG, "stopping wired session...")
+        _state.value = _state.value.copy(running = false, busy = false, phase = "已停止", lastLog = "会话已停止")
         val home = privateHome
         privateHome = null
         if (home != null) {
@@ -240,6 +268,103 @@ object WiredUsbController {
 
     private fun log(line: String) {
         Log.i(TAG, line)
+        val phase = when {
+            line.contains("UI mode started") -> "真实界面推流中"
+            line.contains("test card") -> "测试画面推流中"
+            line.contains("CORE state=connected") -> "AirPlay 已连接"
+            line.contains("iap2Ready") || line.contains("MFi") -> "iAP2 握手中"
+            line.contains("waiting") -> "等待车机连接"
+            line.contains("stopped") -> "已停止"
+            else -> _state.value.phase
+        }
+        _state.value = _state.value.copy(phase = phase, lastLog = line.take(120))
+    }
+
+    /**
+     * One-tap start from phone UI via Root `m4-start.sh` (loads gadget safely, starts
+     * carplay-usbd & WiredAudioHelper, then broadcasts START_WIRED_USB back to this app).
+     */
+    fun startFromUi(
+        profileId: String = "peugeot_rcc",
+        mode: String = "ui",
+        audio: Boolean = true,
+        tone: Boolean = false,
+    ) {
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(
+            busy = true,
+            phase = "正在启动有线桥接…",
+            profileId = profileId,
+            mode = mode,
+            audioEnabled = audio,
+            toneEnabled = tone,
+            lastLog = "调用 m4-start.sh",
+        )
+        Thread({
+            try {
+                val cmd = "PROFILE='$profileId' MODE='$mode' AUDIO='$audio' TONE='$tone' sh /data/local/tmp/m4-start.sh"
+                val proc = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+                val out = runCatching { proc.inputStream.bufferedReader().readText() }.getOrDefault("")
+                val finished = proc.waitFor(25L, TimeUnit.SECONDS)
+                if (!finished) {
+                    proc.destroyForcibly()
+                    _state.value = _state.value.copy(busy = false, phase = "启动超时", lastLog = "m4-start.sh 超过 25s")
+                    return@Thread
+                }
+                val code = runCatching { proc.exitValue() }.getOrDefault(-1)
+                val summary = out.lineSequence().lastOrNull { it.isNotBlank() }?.take(100) ?: "exit=$code"
+                _state.value = _state.value.copy(
+                    busy = false,
+                    phase = if (code == 0) (_state.value.phase.takeIf { _state.value.running } ?: "等待插线/车机确认") else "启动失败 ($code)",
+                    lastLog = summary,
+                )
+            } catch (t: Throwable) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    phase = "启动异常",
+                    lastLog = t.message ?: t.javaClass.simpleName,
+                )
+            }
+        }, "wired-ui-start").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /**
+     * One-tap safe stop from phone UI via Root `m4-stop.sh` (unloads carplay_gadget BEFORE
+     * resetting USB role to avoid dwc3 kernel panic).
+     */
+    fun stopFromUi() {
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true, phase = "正在安全停止…", lastLog = "调用 m4-stop.sh")
+        stop()
+        Thread({
+            try {
+                val proc = ProcessBuilder("su", "-c", "sh /data/local/tmp/m4-stop.sh").redirectErrorStream(true).start()
+                val out = runCatching { proc.inputStream.bufferedReader().readText() }.getOrDefault("")
+                val finished = proc.waitFor(15L, TimeUnit.SECONDS)
+                if (!finished) proc.destroyForcibly()
+                val code = if (finished) runCatching { proc.exitValue() }.getOrDefault(-1) else -1
+                val summary = out.lineSequence().lastOrNull { it.isNotBlank() }?.take(100) ?: "exit=$code"
+                _state.value = _state.value.copy(
+                    running = false,
+                    busy = false,
+                    phase = if (code == 0) "已安全停止" else "停止异常 ($code)",
+                    lastLog = summary,
+                )
+            } catch (t: Throwable) {
+                _state.value = _state.value.copy(
+                    running = false,
+                    busy = false,
+                    phase = "停止异常",
+                    lastLog = t.message ?: t.javaClass.simpleName,
+                )
+            }
+        }, "wired-ui-stop").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun runSession(

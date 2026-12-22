@@ -172,6 +172,7 @@ fun HomeScreen(
                         profileLabel = profileLabel,
                         badgeKey = badgeKey,
                     )
+                    WiredControlCard()
                     CarLifeHelpCard(snapshot)
                     ReceiverPairingRecoveryCard(snapshot, onStop)
                     StatGrid(
@@ -221,6 +222,7 @@ fun HomeScreen(
                     profileLabel = profileLabel,
                     badgeKey = badgeKey,
                 )
+                WiredControlCard()
                 CarLifeHelpCard(snapshot)
                 ReceiverPairingRecoveryCard(snapshot, onStop)
                 // 四枚状态芯片改成 2×2：原来单行横滑，Shizuku 在窄屏上被挤出屏幕

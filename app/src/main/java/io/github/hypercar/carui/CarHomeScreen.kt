@@ -80,13 +80,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
-private val White = Color(0xFFF5F5FA)
-private val Muted = Color(0xFFB4B5C5)
-private val CardShape = RoundedCornerShape(22.dp)
-private val DockSideWidth = 88.dp
-private val DockBottomHeight = 72.dp
-private val DockButtonSize = 60.dp
-private val DockIconSize = 48.dp
+private val White = Color(0xFFF7F7FC)
+private val Muted = Color(0xFFC2C4D4)
+private val CardShape = RoundedCornerShape(26.dp)
+private val DockSideWidth = 82.dp
+private val DockBottomHeight = 68.dp
+private val DockButtonSize = 56.dp
+private val DockIconSize = 46.dp
 private val DockStatusIconWidth = 28.dp
 private val DockStatusIconHeight = 14.dp
 private val DockStatusLabelGap = 4.dp
@@ -134,8 +134,8 @@ private fun CarHomeContent(
     val limits = receiver.limits
     val destination = receiver.destination
     val density = LocalDensity.current
-    val cardVerticalInset = 22.dp
-    val homeFooterHeight = 15.dp
+    val cardVerticalInset = 14.dp
+    val homeFooterHeight = 12.dp
     fun bounds(rect: DisplayRect): Modifier = with(density) {
         Modifier.absoluteOffset(rect.x.toDp(), rect.y.toDp())
             .requiredSize(rect.width.toDp(), rect.height.toDp()).clipToBounds()
@@ -341,7 +341,7 @@ private fun CarHomeContent(
             Image(it.asImageBitmap(), carString(R.string.car_wallpaper), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         Box(Modifier.fillMaxSize().background(
-            if (dark) Color.Black.copy(alpha = .22f) else Color.White.copy(alpha = .10f),
+            if (dark) Color.Black.copy(alpha = .28f) else Color.White.copy(alpha = .06f),
         ))
       }
       Box(bounds(safe)) {
@@ -356,9 +356,14 @@ private fun CarHomeContent(
         }
             DockItems(bottomDock,
                 dockPosition
-                    .carGlass(if (bottomDock) 24.dp else 30.dp, CarGlass.Dock)
+                    .carGlass(if (bottomDock) 26.dp else 28.dp, CarGlass.Dock)
+                    .border(
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = if (dark) 0.14f else 0.48f),
+                        shape = RoundedCornerShape(if (bottomDock) 26.dp else 28.dp),
+                    )
                     .dockLight(horizontal = bottomDock, phase = lightPhase)
-                    .padding(horizontal = if (bottomDock) 12.dp else 0.dp, vertical = if (bottomDock) 0.dp else 12.dp)
+                    .padding(horizontal = if (bottomDock) 12.dp else 0.dp, vertical = if (bottomDock) 0.dp else 10.dp)
                     // Keep the trailing action at the far edge when everything fits.
                     // On narrower receivers scroll only the content, never the glass.
                     .then(if (bottomDock) Modifier.horizontalScroll(rememberScrollState())
@@ -492,8 +497,8 @@ private fun CarHomeContent(
             }
             // Reserve the dock edge inside the receiver's safe rectangle.
             val expandedPane = projection != null && !projectionInMusicCard && !apps && !settings && !about
-            val appMargin = if (expandedPane && projectingWeChat) 0.dp else 22.dp
-            val dockInset = DockSideWidth + if (expandedPane && projectingWeChat) 0.dp else 16.dp
+            val appMargin = if (expandedPane && projectingWeChat) 0.dp else 14.dp
+            val dockInset = DockSideWidth + if (expandedPane && projectingWeChat) 0.dp else 12.dp
             Column(Modifier.fillMaxSize().absolutePadding(
                 left = if (bottomDock || dockOnRight) appMargin else dockInset,
                 right = if (!bottomDock && dockOnRight) dockInset else appMargin,
@@ -724,17 +729,25 @@ private fun DockButton(
     onClick: () -> Unit,
 ) {
     DockAction(onClick = onClick) { press ->
-        val visual = press.size(DockIconSize).carGlassFrame(13.dp, gloss = true)
+        val visual = press.size(DockIconSize).carGlassFrame(13.5.dp, gloss = true)
         if (bitmap != null) {
             Image(bitmap.asImageBitmap(), label,
-                modifier = visual,
+                modifier = visual.border(
+                    width = 0.5.dp,
+                    color = Color.White.copy(alpha = if (CarDark) 0.22f else 0.40f),
+                    shape = RoundedCornerShape(13.5.dp),
+                ),
                 contentScale = ContentScale.Crop)
         } else {
             Box(
-                modifier = visual.background(color),
+                modifier = visual.background(color).border(
+                    width = 0.5.dp,
+                    color = Color.White.copy(alpha = 0.24f),
+                    shape = RoundedCornerShape(13.5.dp),
+                ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, label, tint = White, modifier = Modifier.size(26.dp))
+                Icon(icon, label, tint = White, modifier = Modifier.size(25.dp))
             }
         }
     }
@@ -755,7 +768,16 @@ private fun MapCard(modifier: Modifier, limited: Boolean, interactive: Boolean =
             delay(500)
         }
     }
-    Box(modifier.carGlassFrame(22.dp).background(Color(0xFF1B2637))) {
+    Box(
+        modifier
+            .carGlassFrame(26.dp)
+            .border(
+                width = 0.85.dp,
+                color = Color.White.copy(alpha = if (CarDark) 0.14f else 0.46f),
+                shape = CardShape,
+            )
+            .background(Color(0xFF162030)),
+    ) {
         // Keep the SurfaceTexture attached so a new map frame can be observed after unlock.
         MapPreviewView(Modifier.fillMaxSize(), interactive = interactive && !limited && !pausedForLock && cardRetry == null)
         if (pausedForLock) {
@@ -980,8 +1002,16 @@ private fun MusicCard(
     val showLyrics = expanded && music.available && !limits.musicLists && !projecting
     val cover = music.albumArt?.takeUnless { it.isRecycled }
     val frame = when {
-        projecting || cover != null -> modifier.clip(CardShape)
-        else -> modifier.carGlass(22.dp, CarGlass.Page)
+        projecting || cover != null -> modifier.clip(CardShape).border(
+            width = 0.85.dp,
+            color = Color.White.copy(alpha = if (themeDark) 0.16f else 0.45f),
+            shape = CardShape,
+        )
+        else -> modifier.carGlass(26.dp, CarGlass.Page).border(
+            width = 0.85.dp,
+            color = Color.White.copy(alpha = if (themeDark) 0.14f else 0.46f),
+            shape = CardShape,
+        )
     }
     Box(frame) {
       if (projectedApp != null && projection != null) {
@@ -1039,12 +1069,16 @@ private fun MusicCard(
         Column(Modifier.fillMaxSize().padding(18.dp)) {
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (etched) Color.Black.copy(alpha = if (headerDark) 0.28f else 0.08f)
+                        else Color.White.copy(alpha = if (dark) 0.10f else 0.55f),
+                    )
                     // 只让"图标 + 应用名"这一小段可点（原来整行/整条顶部都能点，容易误触）
-                    .widthIn(max = 150.dp)
+                    .widthIn(max = 158.dp)
                     .focusRequester(pickerButton)
                     .clickable(enabled = !limits.musicLists, onClickLabel = carString(R.string.car_switch_music_source), onClick = onOpenPicker)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(28.dp).clip(CircleShape)

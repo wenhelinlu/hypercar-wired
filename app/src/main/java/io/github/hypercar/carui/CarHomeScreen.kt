@@ -1612,6 +1612,31 @@ private class MediaProjectionTextureView(
     }
 }
 
+private fun applyProjectionTransform(
+    view: MediaProjectionTextureView,
+    window: MediaCardProjection.WindowViewport?,
+) {
+    val region = window?.region
+    val transform = android.graphics.Matrix()
+    if (window != null && view.width > 0 && view.height > 0) {
+        val fitted = window.fitRegion(view.width, view.height)
+        val sourceWidth = region?.width ?: window.size.width
+        val sourceHeight = region?.height ?: window.size.height
+        val drawWidth = fitted?.width ?: view.width
+        val drawHeight = fitted?.height ?: view.height
+        val sx = drawWidth.toFloat() / sourceWidth
+        val sy = drawHeight.toFloat() / sourceHeight
+        transform.setScale(sx * window.size.width / view.width, sy * window.size.height / view.height)
+        transform.postTranslate((fitted?.left ?: 0) - sx * (region?.left ?: 0),
+            (fitted?.top ?: 0) - sy * (region?.top ?: 0))
+        view.clipBounds = fitted?.let { bounds -> android.graphics.Rect(bounds.left, bounds.top, bounds.right, bounds.bottom) }
+    } else {
+        view.clipBounds = null
+    }
+    view.setTransform(transform)
+    view.appliedViewport = window
+}
+
 @Composable
 private fun ProjectedMediaPanel(
     projection: MediaCardProjection,
@@ -1632,30 +1657,17 @@ private fun ProjectedMediaPanel(
             factory = { context ->
                 MediaProjectionTextureView(context, projection, inMusicCard) { texture ->
                     if (inMusicCard) updatedTexture = texture
+                }.apply {
+                    addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                        applyProjectionTransform(v as MediaProjectionTextureView, v.appliedViewport)
+                    }
                 }
             },
             update = {
                 val interactiveNow = interactive && (!inMusicCard || readyWindow != null)
                 if (it.isEnabled && !interactiveNow) projection.cancelTouch()
                 it.isEnabled = interactiveNow
-                val window = readyWindow
-                val region = window?.region
-                val transform = android.graphics.Matrix()
-                if (window != null && it.width > 0 && it.height > 0) {
-                    val fitted = window.fitRegion(it.width, it.height)
-                    val sourceWidth = region?.width ?: window.size.width
-                    val sourceHeight = region?.height ?: window.size.height
-                    val drawWidth = fitted?.width ?: it.width
-                    val drawHeight = fitted?.height ?: it.height
-                    val sx = drawWidth.toFloat() / sourceWidth
-                    val sy = drawHeight.toFloat() / sourceHeight
-                    transform.setScale(sx * window.size.width / it.width, sy * window.size.height / it.height)
-                    transform.postTranslate((fitted?.left ?: 0) - sx * (region?.left ?: 0),
-                        (fitted?.top ?: 0) - sy * (region?.top ?: 0))
-                    it.clipBounds = fitted?.let { bounds -> android.graphics.Rect(bounds.left, bounds.top, bounds.right, bounds.bottom) }
-                } else it.clipBounds = null
-                it.setTransform(transform)
-                it.appliedViewport = window
+                applyProjectionTransform(it, readyWindow)
             },
             onRelease = MediaProjectionTextureView::release,
         )

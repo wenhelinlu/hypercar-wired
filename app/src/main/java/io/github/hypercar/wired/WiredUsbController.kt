@@ -10,6 +10,9 @@ import android.view.KeyEvent
 import io.github.hypercar.carui.CarHomePresentation
 import io.github.hypercar.carui.CarHomeWindow
 import io.github.hypercar.carui.CarTouchFrame
+import io.github.hypercar.carui.CarUiCaster
+import io.github.hypercar.carui.MapController
+import io.github.hypercar.carui.MapPreview
 import io.github.hypercar.core.RustCoreBridge
 import io.github.hypercar.headunit.HeadUnitProfiles
 import io.github.hypercar.iap2.CarPlayEndpoint
@@ -18,6 +21,7 @@ import io.github.hypercar.iap2.UsbIap2LinkChannel
 import io.github.hypercar.net.UsbBridgeClient
 import io.github.hypercar.net.UsbSocketProvider
 import io.github.hypercar.settings.VideoCodec
+import io.github.hypercar.settings.VideoEncodingPlan
 import io.github.hypercar.spike.SpikeCaster
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -211,6 +215,12 @@ object WiredUsbController {
         _state.value = _state.value.copy(running = false, busy = false, phase = "已停止", lastLog = "会话已停止")
         val home = privateHome
         privateHome = null
+        Thread({
+            runCatching { kotlinx.coroutines.runBlocking { MapPreview.release() } }
+        }, "wired-map-release").apply {
+            isDaemon = true
+            start()
+        }
         if (home != null) {
             main.post {
                 try {
@@ -652,10 +662,22 @@ object WiredUsbController {
                                 return@post
                             }
                             try {
+                                CarUiCaster.plan = VideoEncodingPlan.fit(VIDEO_WIDTH, VIDEO_HEIGHT)
                                 val pres = CarHomePresentation.open(appCtx, surface, VIDEO_WIDTH, VIDEO_HEIGHT, UI_DPI)
                                 privateHome = pres
                                 caster.setPushing(true)
                                 caster.requestSyncFrame()
+                                Thread({
+                                    try {
+                                        kotlinx.coroutines.runBlocking { MapController.init(appCtx, caster) }
+                                        log("MapController.init ok for ${VIDEO_WIDTH}x${VIDEO_HEIGHT}")
+                                    } catch (t: Throwable) {
+                                        Log.w(TAG, "MapController.init failed: ${t.message}", t)
+                                    }
+                                }, "wired-map-init").apply {
+                                    isDaemon = true
+                                    start()
+                                }
                                 log("UI mode started via private CarHomePresentation display=${pres.displayId} ${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS} ($encInfo)")
                             } catch (t: Throwable) {
                                 Log.e(TAG, "CarHomePresentation.open failed; falling back to test card", t)

@@ -159,7 +159,8 @@ internal class MediaCardProjection(
     }
 
     private suspend fun open(request: Request, surface: Surface): Boolean {
-        if (packageName == ProjectionApps.WECHAT_PACKAGE && request.expanded && !weChatTabletFailed) {
+        val compactScreen = maxOf(request.viewWidth, request.viewHeight) < 960
+        if (packageName == ProjectionApps.WECHAT_PACKAGE && request.expanded && !weChatTabletFailed && !compactScreen) {
             if (tryOpen(request, surface, weChatTablet = true)) return true
             if (!isCurrent(request)) return false
             weChatTabletFailed = true

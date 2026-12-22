@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
-import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Looper
@@ -106,7 +105,7 @@ object WiredAudioHelper {
         private val spikeShell: SpikeShellService,
         private val execStub: WiredRootShell.RootExecStub,
     ) {
-        private val uri = Uri.parse("content://${WiredRootShell.AUTHORITY}")
+        private val token = Binder()
 
         fun attachOnce(sysCtx: Context): Boolean {
             return try {
@@ -114,13 +113,56 @@ object WiredAudioHelper {
                     putBinder(WiredRootShell.EXTRA_SPIKE_SHELL, spikeShell.asBinder())
                     putBinder(WiredRootShell.EXTRA_EXEC, execStub)
                 }
-                val res = sysCtx.contentResolver.call(uri, WiredRootShell.METHOD_ATTACH, null, bundle)
+                val res = callProviderExternal(
+                    authority = WiredRootShell.AUTHORITY,
+                    method = WiredRootShell.METHOD_ATTACH,
+                    arg = null,
+                    extras = bundle,
+                )
                 val ok = res?.getBoolean("ok", false) == true
                 println("[shell-bridge] attach ok=$ok exec=${res?.getBoolean("exec")} spike=${res?.getBoolean("spike")}")
                 ok
             } catch (t: Throwable) {
-                println("[shell-bridge] attach failed: ${t.javaClass.simpleName}: ${t.message}")
+                val cause = (t as? java.lang.reflect.InvocationTargetException)?.targetException ?: t
+                println("[shell-bridge] attach failed: ${cause.javaClass.simpleName}: ${cause.message}")
                 false
+            }
+        }
+
+        private fun callProviderExternal(
+            authority: String,
+            method: String,
+            arg: String?,
+            extras: Bundle,
+        ): Bundle? {
+            val amClass = Class.forName("android.app.ActivityManager")
+            val am = amClass.getMethod("getService").invoke(null)
+                ?: error("ActivityManager.getService returned null")
+            val getExt = am.javaClass.methods.firstOrNull {
+                it.name == "getContentProviderExternal" && it.parameterTypes.size == 4
+            } ?: error("getContentProviderExternal(4) not found")
+            val holder = getExt.invoke(am, authority, 0, token, "*wired-shell*")
+                ?: error("getContentProviderExternal returned null for $authority")
+            return try {
+                val providerField = holder.javaClass.getField("provider")
+                val provider = providerField.get(holder)
+                    ?: error("ContentProviderHolder.provider is null")
+                val callMethod = provider.javaClass.methods.firstOrNull { m ->
+                    m.name == "call" && m.parameterTypes.size == 5 &&
+                        m.parameterTypes[0].name == "android.content.AttributionSource"
+                } ?: error("IContentProvider.call(AttributionSource, ...) not found")
+                val attrSrcClass = Class.forName("android.content.AttributionSource")
+                val attrCtor = attrSrcClass.getConstructor(Int::class.javaPrimitiveType, String::class.java, String::class.java)
+                val pkg = if (android.os.Process.myUid() == 0) "android" else "com.android.shell"
+                val attrSrc = attrCtor.newInstance(android.os.Process.myUid(), pkg, null)
+                callMethod.invoke(provider, attrSrc, authority, method, arg, extras) as? Bundle
+            } finally {
+                runCatching {
+                    val rm = am.javaClass.methods.firstOrNull {
+                        it.name == "removeContentProviderExternalAsUser" && it.parameterTypes.size == 3
+                    }
+                    rm?.invoke(am, authority, token, 0)
+                }
             }
         }
 

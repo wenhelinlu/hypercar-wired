@@ -126,6 +126,12 @@ internal fun WiredControlCard(modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f),
             ) { mode = "ui" }
             WiredOptionChip(
+                text = "CarWith",
+                selected = mode == "carwith",
+                enabled = !wired.running && !wired.busy,
+                modifier = Modifier.weight(1f),
+            ) { mode = "carwith" }
+            WiredOptionChip(
                 text = "测试卡",
                 selected = mode == "test",
                 enabled = !wired.running && !wired.busy,

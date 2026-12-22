@@ -22,6 +22,7 @@ import io.github.hypercar.net.UsbBridgeClient
 import io.github.hypercar.net.UsbSocketProvider
 import io.github.hypercar.settings.VideoCodec
 import io.github.hypercar.settings.VideoEncodingPlan
+import io.github.hypercar.shizuku.ShizukuTools
 import io.github.hypercar.spike.SpikeCaster
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +50,8 @@ object WiredUsbController {
     private const val VIDEO_FPS = 60
     private const val VIDEO_BITRATE = 8_000_000
     private const val UI_DPI = 160
+    private const val CARWITH_OWNER_ID = 9001L
+    private const val CARWITH_COMPONENT = "com.miui.carlink/.castfwk.usb.CarlifeAdbActivity"
 
     data class WiredState(
         val running: Boolean = false,
@@ -71,6 +74,8 @@ object WiredUsbController {
     @Volatile private var bridge: UsbBridgeClient? = null
     @Volatile private var channel: UsbIap2LinkChannel? = null
     @Volatile private var coreStarted = false
+    @Volatile private var carWithPrepared = false
+    @Volatile private var carWithLaunched = false
     @Volatile private var activeVideoMode: String = "test"
     @Volatile private var activeEnableAudio: Boolean = false
     @Volatile private var activeEnableTone: Boolean = false
@@ -94,7 +99,11 @@ object WiredUsbController {
             Log.w(TAG, "wired session already running; ignoring duplicate start")
             return
         }
-        activeVideoMode = if (videoMode == "ui") "ui" else "test"
+        activeVideoMode = when (videoMode) {
+            "ui" -> "ui"
+            "carwith" -> "carwith"
+            else -> "test"
+        }
         activeEnableAudio = enableAudio
         activeEnableTone = enableTone && enableAudio
         _state.value = _state.value.copy(
@@ -255,6 +264,15 @@ object WiredUsbController {
         } catch (_: Throwable) {
         }
         try {
+            if (carWithPrepared) {
+                carWithPrepared = false
+                carWithLaunched = false
+                RustCoreBridge.nativeStopCarWith(CARWITH_OWNER_ID)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "nativeStopCarWith failed: ${t.message}")
+        }
+        try {
             if (coreStarted) {
                 coreStarted = false
                 RustCoreBridge.nativeStop()
@@ -281,6 +299,7 @@ object WiredUsbController {
         Log.i(TAG, line)
         val phase = when {
             line.contains("UI mode started") -> "真实界面推流中"
+            line.contains("CarWith launched") -> "CarWith 已拉起"
             line.contains("test card") -> "测试画面推流中"
             line.contains("CORE state=connected") -> "AirPlay 已连接"
             line.contains("iap2Ready") || line.contains("MFi") -> "iAP2 握手中"
@@ -610,6 +629,7 @@ object WiredUsbController {
         })
 
         val identityFile = File(context.filesDir, "wired_ed25519_identity.bin")
+        val isCarWith = activeVideoMode == "carwith"
         val cfgJson = JSONObject()
             .put("device_id", "02:00:00:00:00:01")
             .put("device_name", "HyperCar")
@@ -623,11 +643,28 @@ object WiredUsbController {
             .put("enable_audio", activeEnableAudio)
             .apply {
                 if (activeEnableAudio) put("audio_codec", "pcm")
+                if (isCarWith) {
+                    put("carlife_source", true)
+                    put("carwith_source_owner", CARWITH_OWNER_ID)
+                    put("carwith_cached_canvas", false)
+                    put("carlife_receiver_theme", true)
+                    put("carwith_recover_missing_first_frame", false)
+                    put("carwith_navigation_enabled", false)
+                }
             }
             .put("head_unit_profile", profileId)
             .put("skip_bluetooth_handoff", true)
             .put("identity_path", identityFile.absolutePath)
             .toString()
+
+        if (isCarWith) {
+            carWithLaunched = false
+            val prepared = runCatching {
+                RustCoreBridge.nativePrepareCarWith(cfgJson, CARWITH_OWNER_ID, 0, 0, null)
+            }.getOrDefault(false)
+            carWithPrepared = prepared
+            log("CARWITH: nativePrepareCarWith=$prepared (${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS})")
+        }
 
         val started = RustCoreBridge.nativeStart(cfgJson, fd, UsbSocketProvider(client))
         coreStarted = started
@@ -648,6 +685,10 @@ object WiredUsbController {
                 sysAudio = client
                 client.start()
             }
+        }
+        if (activeVideoMode == "carwith") {
+            launchCarWithSource(appCtx)
+            return
         }
         if (testEncoder != null || uiCaster != null) return
         if (activeVideoMode == "ui") {
@@ -715,6 +756,38 @@ object WiredUsbController {
             }
         }
         startTestCard()
+    }
+
+    private fun launchCarWithSource(context: Context) {
+        if (!running.get() || carWithLaunched) return
+        carWithLaunched = true
+        val appCtx = context.applicationContext
+        Thread({
+            try {
+                val res = if (ShizukuTools.isReady) {
+                    runCatching {
+                        kotlinx.coroutines.runBlocking {
+                            ShizukuTools.exec("am start -n $CARWITH_COMPONENT", 8_000L)
+                        }
+                    }.getOrNull()
+                } else null
+                if (res?.ok == true) {
+                    log("CarWith launched via root shell: exit=0")
+                } else {
+                    val intent = android.content.Intent()
+                        .setComponent(android.content.ComponentName("com.miui.carlink", "com.miui.carlink.castfwk.usb.CarlifeAdbActivity"))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    appCtx.startActivity(intent)
+                    log("CarWith launched via startActivity fallback (shell=${res?.code})")
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "CarWith launch failed: ${t.message}", t)
+                log("CarWith launch failed: ${t.message}")
+            }
+        }, "wired-carwith-launch").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun startTestCard() {

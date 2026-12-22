@@ -15,15 +15,15 @@ internal val CarDark: Boolean
     @Composable @ReadOnlyComposable get() = LocalAppPalette.current.dark
 
 val CarBg: Color
-    @Composable @ReadOnlyComposable get() = if (CarDark) Color(0xFF05050C) else Color(0xFFE8EEF6)
+    @Composable @ReadOnlyComposable get() = if (CarDark) Color(0xFF0B0B0F) else Color(0xFFF2F2F7)
 
 
-internal val DayCarInk = Color(0xFF1F2A37)
+internal val DayCarInk = Color(0xFF1C1C1E)
 val CarInk: Color
-    @Composable @ReadOnlyComposable get() = if (CarDark) Color(0xFFF5F5FA) else DayCarInk
+    @Composable @ReadOnlyComposable get() = if (CarDark) Color(0xFFFFFFFF) else DayCarInk
 
 val CarMuted: Color
-    @Composable @ReadOnlyComposable get() = if (CarDark) Color(0xFFB4B5C5) else Color(0xFF475973)
+    @Composable @ReadOnlyComposable get() = if (CarDark) Color(0xFFAEAEB2) else Color(0xFF636366)
 
 val CarAccent: Color
-    @Composable @ReadOnlyComposable get() = if (CarDark) Color(0xFF22D3EE) else Color(0xFF2F80ED)
+    @Composable @ReadOnlyComposable get() = if (CarDark) Color(0xFF0A84FF) else Color(0xFF007AFF)

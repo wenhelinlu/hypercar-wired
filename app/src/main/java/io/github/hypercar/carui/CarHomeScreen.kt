@@ -479,7 +479,13 @@ private fun CarHomeContent(
                 // 放进同一列后由 CenterHorizontally 统一对齐。
                 val onHome = !apps && !settings && !about && (projection == null || projectionInMusicCard) && destination == null
                 if (!limits.nonMusicLists || !onHome) DockAction(
-                    modifier = Modifier.carGlass(22.dp, CarGlass.Control),
+                    modifier = Modifier
+                        .carGlass(14.dp, CarGlass.Control)
+                        .border(
+                            width = 0.6.dp,
+                            color = Color.White.copy(alpha = if (dark) 0.16f else 0.45f),
+                            shape = RoundedCornerShape(14.dp),
+                        ),
                     onClick = {
                         MapController.cancelPendingFullscreen()
                         if (onHome) {

@@ -30,7 +30,7 @@ internal fun HomeSplitRow(
 ) {
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = AbsoluteAlignment.TopLeft) {
         val density = LocalDensity.current
-        val gap = with(density) { 20.dp.roundToPx() }
+        val gap = with(density) { 14.dp.roundToPx() }
         val available = (constraints.maxWidth - gap).coerceAtLeast(0)
         if (available < 2) return@BoxWithConstraints
         val split = remember(available, safeWidth, density) { HomeSplit(available, safeWidth, density.density) }
@@ -44,7 +44,7 @@ internal fun HomeSplitRow(
             val (x, preview, committed) = bounds
             val zoom = (preview.toFloat() / committed.coerceAtLeast(1)).coerceAtLeast(1f)
             Box(Modifier.absoluteOffset { IntOffset(x, 0) }.width(with(density) { preview.toDp() })
-                .fillMaxHeight().clip(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+                .fillMaxHeight().clip(RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
                 content(Modifier.requiredWidth(with(density) { committed.toDp() }).fillMaxHeight()
                     .graphicsLayer { scaleX = zoom; scaleY = zoom })
             }
@@ -84,8 +84,8 @@ internal fun HomeSplitRow(
             }, contentAlignment = Alignment.Center,
         ) {
             val active = dragWidth != null
-            Box(Modifier.size(if (active) 8.dp else 5.dp, if (active) 80.dp else 60.dp)
-                .background(if (active) CarAccent else CarInk.copy(alpha = .62f), CircleShape))
+            Box(Modifier.size(if (active) 6.dp else 4.dp, if (active) 72.dp else 48.dp)
+                .background(if (active) CarAccent else CarInk.copy(alpha = .38f), CircleShape))
         }
     }
 }

@@ -25,14 +25,16 @@ class UsbIap2LinkChannel(
 
     @Volatile private var deadReason: String? = null
 
-    private val markerSent = AtomicBoolean(false)
-    private val markerEchoed = AtomicBoolean(false)
-    private val pendingPostMarkerTx = ArrayDeque<ByteArray>()
+    private val seenPeerSyn = AtomicBoolean(false)
 
     init {
         synchronized(engineLock) {
-            engine.start(nowMillis())
-            flushEngineOutputLocked()
+            val now = nowMillis()
+            // Act as passive iAP2 responder after sending Detect so the head unit
+            // drives SYN -> our SYN|ACK -> head unit ACK without crossed-SYN collision.
+            engine.start(now, passive = true)
+            engine.noteSilentDetectWritten(now)
+            sendRawTxLocked(IAP2_DETECT_MARKER)
         }
         worker = Thread(::ioLoop, "carplay-usb-iap2").apply {
             isDaemon = true
@@ -58,22 +60,27 @@ class UsbIap2LinkChannel(
     private fun nowMillis(): Long = System.nanoTime() / 1_000_000L
 
     private fun ioLoop() {
-        val postMarkerDeadline = nowMillis() + 600L
         while (!closed.get() && bridge.isConnected) {
             val rx = bridge.pollIap2Rx(50L)
             synchronized(engineLock) {
                 val now = nowMillis()
                 if (rx != null && rx.isNotEmpty()) {
                     log("usb-iap2 RX (${rx.size}B): ${hexPreview(rx)}")
-                    if (startsWithMarker(rx) && markerEchoed.compareAndSet(false, true)) {
-                        flushPendingPostMarkerLocked()
+                    // Drop the head unit's echo of our initial Detect marker before SYN.
+                    val payload = if (!seenPeerSyn.get() && startsWithMarker(rx)) {
+                        rx.copyOfRange(IAP2_DETECT_MARKER.size, rx.size)
+                    } else {
+                        rx
                     }
-                    engine.feed(rx, now)
-                }
-                if (markerSent.get() && !markerEchoed.get() && now >= postMarkerDeadline) {
-                    markerEchoed.set(true)
-                    log("usb-iap2 marker echo wait elapsed; flushing SYN")
-                    flushPendingPostMarkerLocked()
+                    if (payload.isNotEmpty()) {
+                        if (payload.size >= 2 &&
+                            payload[0] == 0xFF.toByte() &&
+                            payload[1] == 0x5A.toByte()
+                        ) {
+                            seenPeerSyn.set(true)
+                        }
+                        engine.feed(payload, now)
+                    }
                 }
                 engine.advanceTime(now)
                 flushEngineOutputLocked()
@@ -98,27 +105,9 @@ class UsbIap2LinkChannel(
         }
     }
 
-    private fun flushPendingPostMarkerLocked() {
-        while (pendingPostMarkerTx.isNotEmpty()) {
-            sendRawTxLocked(pendingPostMarkerTx.removeFirst())
-            if (closed.get()) return
-        }
-    }
-
     private fun flushEngineOutputLocked() {
         val out = engine.takeOutput()
         if (out.isEmpty()) return
-        // USB Bulk is message-framed: send FF 55 02 00 EE 10 alone first, then SYN after echo.
-        if (!markerSent.get() && startsWithMarker(out) && out.size > IAP2_DETECT_MARKER.size) {
-            markerSent.set(true)
-            sendRawTxLocked(out.copyOfRange(0, IAP2_DETECT_MARKER.size))
-            pendingPostMarkerTx.addLast(out.copyOfRange(IAP2_DETECT_MARKER.size, out.size))
-            return
-        }
-        if (markerSent.get() && !markerEchoed.get()) {
-            pendingPostMarkerTx.addLast(out)
-            return
-        }
         sendRawTxLocked(out)
     }
 

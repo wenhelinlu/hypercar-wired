@@ -287,14 +287,14 @@ object WiredUsbController {
                 },
                 onEndpoint = { ep ->
                     log("received 0x4301 CarPlayEndpoint: port=${ep.airPlayPort} ips=${ep.ipAddresses} gw=${ep.gateway} id=${ep.deviceIdentifier}")
-                    maybeStartAirPlay(context, client, ep, profile.id)
+                    maybeStartAirPlay(context, client, ep, profileId)
                 },
                 wiredUsb = true,
             )
 
             val endpoint = session.run(timeoutMillis = 60_000L)
             log("Iap2SenderSession returned endpoint: port=${endpoint.airPlayPort} ips=${endpoint.ipAddresses}")
-            maybeStartAirPlay(context, client, endpoint, profile.id)
+            maybeStartAirPlay(context, client, endpoint, profileId)
 
             // Keep wired session alive while link/bridge remain connected; if 0x4301 wasn't
             // offered (e.g. Peugeot 308 RCC wired AirTunes/210.81 on port 5000), probe the
@@ -307,7 +307,7 @@ object WiredUsbController {
                         for (port in intArrayOf(5000, 7000)) {
                             if (coreStarted || !running.get()) break
                             log("probing wired AirPlay peer $peerV6:$port")
-                            maybeStartAirPlayAt(context, client, peerV6, port, profile.id)
+                            maybeStartAirPlayAt(context, client, peerV6, port, profileId)
                         }
                     }
                     nextProbeAt = System.currentTimeMillis() + 2000L

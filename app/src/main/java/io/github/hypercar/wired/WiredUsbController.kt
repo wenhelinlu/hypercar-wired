@@ -33,6 +33,7 @@ object WiredUsbController {
     @Volatile private var bridge: UsbBridgeClient? = null
     @Volatile private var channel: UsbIap2LinkChannel? = null
     @Volatile private var coreStarted = false
+    @Volatile private var testEncoder: WiredTestPatternEncoder? = null
 
     fun start(
         context: Context,
@@ -59,6 +60,15 @@ object WiredUsbController {
             return
         }
         Log.i(TAG, "stopping wired session...")
+        try {
+            testEncoder?.stop()
+        } catch (_: Throwable) {
+        }
+        testEncoder = null
+        try {
+            RustCoreBridge.setTouchListener(null)
+        } catch (_: Throwable) {
+        }
         try {
             if (coreStarted) {
                 coreStarted = false
@@ -243,6 +253,28 @@ object WiredUsbController {
             override fun onDisplaySize(width: Int, height: Int, maxFps: Int) {
                 log("CORE displaySize=${width}x${height}@${maxFps}")
             }
+
+            override fun onForceKeyFrame() {
+                testEncoder?.requestKeyFrame()
+            }
+        })
+
+        RustCoreBridge.setTouchListener(object : RustCoreBridge.TouchListener {
+            override fun onTouchFrame(
+                engineGeneration: Long,
+                screenGrant: Long,
+                canvasWidth: Int,
+                canvasHeight: Int,
+                action: Int,
+                pointers: IntArray,
+            ) {
+                if (pointers.size >= 3) {
+                    val x = pointers[1].toFloat()
+                    val y = pointers[2].toFloat()
+                    testEncoder?.updateTouch(x, y, action)
+                    log("TOUCH action=$action x=$x y=$y canvas=${canvasWidth}x${canvasHeight}")
+                }
+            }
         })
 
         val identityFile = File(context.filesDir, "wired_ed25519_identity.bin")
@@ -252,8 +284,10 @@ object WiredUsbController {
             .put("car_ip", scopedHost)
             .put("airplay_port", port)
             .put("width", 800)
-            .put("height", 480)
+            .put("height", 456)
             .put("fps", 30)
+            .put("video_codec", "h264")
+            .put("screen_resource_lifecycle", true)
             .put("enable_audio", false)
             .put("head_unit_profile", profileId)
             .put("skip_bluetooth_handoff", true)
@@ -263,5 +297,10 @@ object WiredUsbController {
         val started = RustCoreBridge.nativeStart(cfgJson, fd, UsbSocketProvider(client))
         coreStarted = started
         log("RustCoreBridge.nativeStart returned $started")
+        if (started && testEncoder == null) {
+            val enc = WiredTestPatternEncoder(width = 800, height = 456, fps = 30, log = ::log)
+            testEncoder = enc
+            enc.start()
+        }
     }
 }

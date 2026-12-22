@@ -25,6 +25,10 @@ class UsbIap2LinkChannel(
 
     @Volatile private var deadReason: String? = null
 
+    private val markerSent = AtomicBoolean(false)
+    private val markerEchoed = AtomicBoolean(false)
+    private val pendingPostMarkerTx = ArrayDeque<ByteArray>()
+
     init {
         synchronized(engineLock) {
             engine.start(nowMillis())
@@ -36,15 +40,40 @@ class UsbIap2LinkChannel(
         }
     }
 
+    private fun hexPreview(bytes: ByteArray, limit: Int = 40): String {
+        val n = minOf(bytes.size, limit)
+        val sb = StringBuilder(n * 3)
+        for (i in 0 until n) {
+            if (i > 0) sb.append(' ')
+            sb.append(String.format("%02x", bytes[i].toInt() and 0xFF))
+        }
+        if (bytes.size > limit) sb.append(" ...")
+        return sb.toString()
+    }
+
+    private fun startsWithMarker(bytes: ByteArray): Boolean =
+        bytes.size >= IAP2_DETECT_MARKER.size &&
+            IAP2_DETECT_MARKER.indices.all { bytes[it] == IAP2_DETECT_MARKER[it] }
+
     private fun nowMillis(): Long = System.nanoTime() / 1_000_000L
 
     private fun ioLoop() {
+        val postMarkerDeadline = nowMillis() + 600L
         while (!closed.get() && bridge.isConnected) {
             val rx = bridge.pollIap2Rx(50L)
             synchronized(engineLock) {
                 val now = nowMillis()
                 if (rx != null && rx.isNotEmpty()) {
+                    log("usb-iap2 RX (${rx.size}B): ${hexPreview(rx)}")
+                    if (startsWithMarker(rx) && markerEchoed.compareAndSet(false, true)) {
+                        flushPendingPostMarkerLocked()
+                    }
                     engine.feed(rx, now)
+                }
+                if (markerSent.get() && !markerEchoed.get() && now >= postMarkerDeadline) {
+                    markerEchoed.set(true)
+                    log("usb-iap2 marker echo wait elapsed; flushing SYN")
+                    flushPendingPostMarkerLocked()
                 }
                 engine.advanceTime(now)
                 flushEngineOutputLocked()
@@ -61,14 +90,36 @@ class UsbIap2LinkChannel(
         closed.set(true)
     }
 
+    private fun sendRawTxLocked(bytes: ByteArray) {
+        log("usb-iap2 TX (${bytes.size}B): ${hexPreview(bytes)}")
+        if (!bridge.sendIap2Tx(bytes)) {
+            deadReason = bridge.closeReason ?: "usb IAP2_TX write failed"
+            closed.set(true)
+        }
+    }
+
+    private fun flushPendingPostMarkerLocked() {
+        while (pendingPostMarkerTx.isNotEmpty()) {
+            sendRawTxLocked(pendingPostMarkerTx.removeFirst())
+            if (closed.get()) return
+        }
+    }
+
     private fun flushEngineOutputLocked() {
         val out = engine.takeOutput()
-        if (out.isNotEmpty()) {
-            if (!bridge.sendIap2Tx(out)) {
-                deadReason = bridge.closeReason ?: "usb IAP2_TX write failed"
-                closed.set(true)
-            }
+        if (out.isEmpty()) return
+        // USB Bulk is message-framed: send FF 55 02 00 EE 10 alone first, then SYN after echo.
+        if (!markerSent.get() && startsWithMarker(out) && out.size > IAP2_DETECT_MARKER.size) {
+            markerSent.set(true)
+            sendRawTxLocked(out.copyOfRange(0, IAP2_DETECT_MARKER.size))
+            pendingPostMarkerTx.addLast(out.copyOfRange(IAP2_DETECT_MARKER.size, out.size))
+            return
         }
+        if (markerSent.get() && !markerEchoed.get()) {
+            pendingPostMarkerTx.addLast(out)
+            return
+        }
+        sendRawTxLocked(out)
     }
 
     private fun drainEngineEventsLocked() {
@@ -136,5 +187,6 @@ class UsbIap2LinkChannel(
     private companion object {
         // 9-byte iAP2 link packet header + 1-byte payload checksum
         const val LINK_FRAME_OVERHEAD = 10
+        val IAP2_DETECT_MARKER = byteArrayOf(0xFF.toByte(), 0x55, 0x02, 0x00, 0xEE.toByte(), 0x10)
     }
 }

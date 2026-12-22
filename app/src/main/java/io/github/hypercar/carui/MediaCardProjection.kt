@@ -415,7 +415,8 @@ internal class MediaCardProjection(
         window.shortVideo = prepared
         // The launcher still requests fullscreen; judge the result by its actual window.
         if (window.weChatTablet) return current()
-        if (customApp && prepared.ready && current()) {
+        val compactScreen = maxOf(request.viewWidth, request.viewHeight) < 960
+        if (customApp && prepared.ready && current() && !compactScreen) {
             window.needsFullscreenReset = true
             window.customFreeform = MediaTaskWindow.freeform(target.id, exec)
             if (!window.customFreeform && !window.resetFullscreen(target.id, exec)) {

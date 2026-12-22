@@ -57,6 +57,20 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Configure Google Maven Central mirror (avoid HTTP 429)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("settings.gradle.kts")
+          txt = p.read_text()
+          txt = txt.replace(
+              "mavenCentral()",
+              'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\n        mavenCentral()',
+          )
+          p.write_text(txt)
+          print(p.read_text())
+          PY
+
       - name: Assemble Debug APK
         run: |
           set -eu

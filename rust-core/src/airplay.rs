@@ -7452,8 +7452,12 @@ pub(crate) async fn negotiate_realtime_audio(
             return None;
         }
         if !replacing { channel.udp_media.set(codec.stream_type(), true); }
-        let key = match shared {
-            Some(s) => stream_key(s, conn_id as u64),
+        let (key, unencrypted) = match shared {
+            Some(s) => (stream_key(s, conn_id as u64), false),
+            None if matches!(codec, AudioCodec::Pcm | AudioCodec::Pcm441) => {
+                emit_log(&format!("AIRPLAY: 未配对会话使用明文 RTP 音频（{codec:?} {}Hz/SPF{}）", codec.rate(), codec.spf()));
+                ([0u8; 32], true)
+            }
             None => {
                 emit_log("AIRPLAY: 未配对会话无法派生音频密钥，跳过音频");
                 return None;
@@ -7503,6 +7507,7 @@ pub(crate) async fn negotiate_realtime_audio(
             "AIRPLAY: ✓ 音频流就绪 data={data_port} control={control_port}（{codec:?} {}Hz/SPF{}）", codec.rate(), codec.spf()
         ));
         let mut out = match encoder { Some(encoder) => AudioOut::new_aac(udp, sync, key, encoder), None => AudioOut::new_pcm(udp, sync, key, codec.rate()) };
+        out.set_unencrypted(unencrypted);
         if let Err(error) = out.offload_aac(&channel.buffered_ownership) {
             emit_log(&format!("AUDIO: AAC worker unavailable: {error}"));
             return None;

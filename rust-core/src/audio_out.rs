@@ -361,6 +361,8 @@ pub struct AudioOut {
     main_audio_anchor: Option<MainAudioAnchor>,
     /** 流密钥（pair-verify 派生，32 字节）。 */
     key: [u8; 32],
+    /** 未配对老车机（如 AirTunes/210.81）发送明文 RTP PCM，不加 ChaCha20-Poly1305 标签/nonce。 */
+    unencrypted: bool,
     /** RTP 序号（逐包 wrapping 递增）。 */
     seq: u16,
     /** RTP 时间戳 = 累计样本帧数。 */
@@ -456,6 +458,7 @@ impl AudioOut {
             pcm_packet_capture_nanos: None,
             main_audio_anchor: None,
             key: stream_key,
+            unencrypted: false,
             seq: 0,
             ts: 0,
             nonce: 0,
@@ -498,6 +501,10 @@ impl AudioOut {
         let mut output = Self::new(data, sync, key, 100);
         output.sample_rate = rate;
         output
+    }
+
+    pub(crate) fn set_unencrypted(&mut self, unencrypted: bool) {
+        self.unencrypted = unencrypted;
     }
 
     pub(crate) fn new_call_pcm(data: UdpSocket, sync: Option<UdpSocket>, key: [u8; 32], rate: u32) -> Self {
@@ -1709,7 +1716,14 @@ impl AudioOut {
         header[2..4].copy_from_slice(&self.seq.to_be_bytes());
         header[4..8].copy_from_slice(&self.ts.to_be_bytes());
         let rtp = RtpHeader { marker: header[1] & 0x80 != 0, seq: self.seq, rtp_ts: self.ts };
-        let wire = seal_audio_rtp(&self.key, self.nonce, &header, payload);
+        let wire = if self.unencrypted {
+            let mut plain = Vec::with_capacity(RTP_HEADER_LEN + payload.len());
+            plain.extend_from_slice(&header);
+            plain.extend_from_slice(payload);
+            plain
+        } else {
+            seal_audio_rtp(&self.key, self.nonce, &header, payload)
+        };
         // Attempt the first nonblocking write without waiting for Tokio readiness.
         let AudioTransport::Realtime(udp) = &self.transport else {
             return Err(std::io::Error::other("UDP payload on a buffered stream"));

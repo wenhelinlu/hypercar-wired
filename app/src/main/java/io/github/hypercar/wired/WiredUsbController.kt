@@ -1,9 +1,12 @@
 package io.github.hypercar.wired
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
+import android.view.KeyEvent
 import io.github.hypercar.carui.CarHomePresentation
 import io.github.hypercar.carui.CarHomeWindow
 import io.github.hypercar.carui.CarTouchFrame
@@ -87,6 +90,16 @@ object WiredUsbController {
             false
         }
         Log.i(TAG, "REQUEST_UI broadcast -> nativeRequestHostUi=$ok")
+    }
+
+    fun requestAudioOwnership() {
+        val ok = try {
+            RustCoreBridge.nativeRequestAudioOwnership()
+        } catch (t: Throwable) {
+            Log.w(TAG, "nativeRequestAudioOwnership failed: ${t.message}")
+            false
+        }
+        Log.i(TAG, "REQUEST_AUDIO broadcast -> nativeRequestAudioOwnership=$ok")
     }
 
     fun forceKeyFrame() {
@@ -394,6 +407,26 @@ object WiredUsbController {
                 testEncoder?.requestKeyFrame()
                 uiCaster?.requestSyncFrame()
                 main.post { CarHomeWindow.current?.refreshFrame() }
+            }
+
+            override fun onMediaKey(usage: Int) {
+                val keyCode = when (usage) {
+                    0xb0 -> KeyEvent.KEYCODE_MEDIA_PLAY
+                    0xb1 -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                    0xb5 -> KeyEvent.KEYCODE_MEDIA_NEXT
+                    0xb6 -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                    0xb7 -> KeyEvent.KEYCODE_MEDIA_STOP
+                    0xcd -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    else -> {
+                        log("MEDIA_KEY ignored usage=0x${usage.toString(16)}")
+                        return
+                    }
+                }
+                val am = context.getSystemService(AudioManager::class.java) ?: return
+                val now = SystemClock.uptimeMillis()
+                am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
+                log("MEDIA_KEY dispatched usage=0x${usage.toString(16)} -> keyCode=$keyCode")
             }
         })
 

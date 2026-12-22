@@ -441,7 +441,13 @@ impl Modes {
         value.resources[1] = Resource::owned(2, ANYTIME, ANYTIME);
         value
     }
-    pub fn audio_owned(&self) -> bool { self.resources[1].current == 1 }
+    pub fn audio_owned(&self) -> bool {
+        // Peugeot 308 (RCC / AirTunes 210.81) borrows audio (2/1) on steering-wheel mute
+        // without sending Unborrow (transfer=4) on unmute. Keep streaming so unmute is instant;
+        // permanent Take (2/2) still yields.
+        self.resources[1].current == 1
+            || (self.peugeot_rcc && self.resources[1].permanent == 1 && !self.resources[1].borrows.is_empty())
+    }
     pub(crate) fn audio_can_send(&self) -> bool {
         // The remote borrow has been acknowledged, but the old sender still has the slot.
         self.audio_owned() && self.pending_call_borrow != Some(self.call_audio_epochs())

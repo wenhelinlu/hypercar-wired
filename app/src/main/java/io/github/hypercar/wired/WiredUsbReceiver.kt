@@ -35,6 +35,7 @@ class WiredUsbReceiver : BroadcastReceiver() {
                 )
             }
             ACTION_REQUEST_UI -> WiredUsbController.requestHostUi()
+            ACTION_REQUEST_AUDIO -> WiredUsbController.requestAudioOwnership()
             ACTION_FORCE_KEY_FRAME -> WiredUsbController.forceKeyFrame()
             ACTION_TEST_UI_LOCAL -> WiredUsbController.testPrivateUiLocal(context)
             ACTION_STOP -> WiredUsbController.stop()
@@ -44,6 +45,7 @@ class WiredUsbReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_START = "io.github.hypercar.START_WIRED_USB"
         const val ACTION_REQUEST_UI = "io.github.hypercar.REQUEST_UI"
+        const val ACTION_REQUEST_AUDIO = "io.github.hypercar.REQUEST_AUDIO"
         const val ACTION_FORCE_KEY_FRAME = "io.github.hypercar.FORCE_KEY_FRAME"
         const val ACTION_TEST_UI_LOCAL = "io.github.hypercar.TEST_UI_LOCAL"
         const val ACTION_STOP = "io.github.hypercar.STOP_WIRED_USB"

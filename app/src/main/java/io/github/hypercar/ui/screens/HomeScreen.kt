@@ -98,6 +98,7 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     var pairingGuideExpanded by rememberSaveable { mutableStateOf(false) }
+    var wirelessExpanded by rememberSaveable { mutableStateOf(false) }
     val autoConnect = remember(io.github.hypercar.settings.SettingsRevision.value) {
         io.github.hypercar.settings.SettingsStore.autoConnect
     }
@@ -157,6 +158,89 @@ fun HomeScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    WiredControlCard()
+                    StatGrid(
+                        snapshot = snapshot,
+                        onOpenShizuku = onOpenShizukuSettings,
+                        degradedHint = degradedChipHint(snapshot, startup),
+                    )
+                    if (snapshot.link is io.github.hypercar.core.LinkState.Connected) {
+                        ConnectionStageCard(snapshot.pipeline.takeIf { it.active }
+                            ?: io.github.hypercar.core.PipelineDiagnostics())
+                    }
+                    TextButton(
+                        onClick = { wirelessExpanded = !wirelessExpanded },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (wirelessExpanded) "收起无线 CarPlay 与连接说明" else "展开无线 CarPlay 与连接说明",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(LocalFloatingNavBarClearance.current))
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (wirelessExpanded) {
+                        Setup()
+                        StatusHeroCard(
+                            startEnabled = startup.manualReady && selection.profile != null,
+                            startBlockReason = startBlockReason,
+                            link = snapshot.homeLink,
+                            connectionAttemptId = snapshot.connectionAttemptId,
+                            autoConnectEnabled = autoConnect,
+                            onStartClick = onStart,
+                            onMakeDiscoverable = onMakeDiscoverable,
+                            onStopClick = onStop,
+                            onToggleAutoConnect = onToggleAutoConnect,
+                            autoConnectToggleEnabled = startup.automaticReady || autoConnect,
+                            profileLabel = profileLabel,
+                            badgeKey = badgeKey,
+                        )
+                        CarLifeHelpCard(snapshot)
+                        ReceiverPairingRecoveryCard(snapshot, onStop)
+                        if (startup.manualReady) Checklist()
+                        FirstConnectGuideCard(startup, snapshot, pairingGuideExpanded) { pairingGuideExpanded = !pairingGuideExpanded }
+                    }
+                    Spacer(modifier = Modifier.height(LocalFloatingNavBarClearance.current))
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                WiredControlCard()
+                // 四枚状态芯片改成 2×2：原来单行横滑，Shizuku 在窄屏上被挤出屏幕
+                StatGrid(
+                    snapshot = snapshot,
+                    onOpenShizuku = onOpenShizukuSettings,
+                    degradedHint = degradedChipHint(snapshot, startup),
+                )
+                if (snapshot.link is io.github.hypercar.core.LinkState.Connected) {
+                    ConnectionStageCard(snapshot.pipeline.takeIf { it.active }
+                        ?: io.github.hypercar.core.PipelineDiagnostics())
+                }
+                TextButton(
+                    onClick = { wirelessExpanded = !wirelessExpanded },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = if (wirelessExpanded) "收起无线 CarPlay 与连接说明" else "展开无线 CarPlay 与连接说明",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                    )
+                }
+                if (wirelessExpanded) {
                     Setup()
                     StatusHeroCard(
                         startEnabled = startup.manualReady && selection.profile != null,
@@ -172,71 +256,11 @@ fun HomeScreen(
                         profileLabel = profileLabel,
                         badgeKey = badgeKey,
                     )
-                    WiredControlCard()
                     CarLifeHelpCard(snapshot)
                     ReceiverPairingRecoveryCard(snapshot, onStop)
-                    StatGrid(
-                        snapshot = snapshot,
-                        onOpenShizuku = onOpenShizukuSettings,
-                        degradedHint = degradedChipHint(snapshot, startup),
-                    )
-                    Spacer(modifier = Modifier.height(LocalFloatingNavBarClearance.current))
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
                     if (startup.manualReady) Checklist()
-                    if (snapshot.link is io.github.hypercar.core.LinkState.Connected) {
-                        ConnectionStageCard(snapshot.pipeline.takeIf { it.active }
-                            ?: io.github.hypercar.core.PipelineDiagnostics())
-                    }
                     FirstConnectGuideCard(startup, snapshot, pairingGuideExpanded) { pairingGuideExpanded = !pairingGuideExpanded }
-                    Spacer(modifier = Modifier.height(LocalFloatingNavBarClearance.current))
                 }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Setup()
-                // 第一张卡：实时步骤（Negotiating 时显示 link.step）
-                StatusHeroCard(
-                    startEnabled = startup.manualReady && selection.profile != null,
-                    startBlockReason = startBlockReason,
-                    link = snapshot.homeLink,
-                    connectionAttemptId = snapshot.connectionAttemptId,
-                    autoConnectEnabled = autoConnect,
-                    onStartClick = onStart,
-                    onMakeDiscoverable = onMakeDiscoverable,
-                    onStopClick = onStop,
-                    onToggleAutoConnect = onToggleAutoConnect,
-                    autoConnectToggleEnabled = startup.automaticReady || autoConnect,
-                    profileLabel = profileLabel,
-                    badgeKey = badgeKey,
-                )
-                WiredControlCard()
-                CarLifeHelpCard(snapshot)
-                ReceiverPairingRecoveryCard(snapshot, onStop)
-                // 四枚状态芯片改成 2×2：原来单行横滑，Shizuku 在窄屏上被挤出屏幕
-                StatGrid(
-                    snapshot = snapshot,
-                    onOpenShizuku = onOpenShizukuSettings,
-                    degradedHint = degradedChipHint(snapshot, startup),
-                )
-                if (startup.manualReady) Checklist()
-                if (snapshot.link is io.github.hypercar.core.LinkState.Connected) {
-                    ConnectionStageCard(snapshot.pipeline.takeIf { it.active }
-                        ?: io.github.hypercar.core.PipelineDiagnostics())
-                }
-                FirstConnectGuideCard(startup, snapshot, pairingGuideExpanded) { pairingGuideExpanded = !pairingGuideExpanded }
 
                 Spacer(modifier = Modifier.height(8.dp + LocalFloatingNavBarClearance.current))
             }

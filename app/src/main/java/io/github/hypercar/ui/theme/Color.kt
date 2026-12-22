@@ -27,17 +27,39 @@ data class AppPalette(
 )
 
 val DarkAppPalette = AppPalette(
-    true, Color(0xFF05070C), Color(0xB3101826), Color(0xFF1E2A3A),
-    Color(0xFF00E5FF), Color(0xFF7C4DFF), Color(0xFF00FFA3), Color(0xFFFFB300),
-    Color(0xFFFF5252), Color(0xFFE8F1F8), Color(0xFF7C8DA0), Color(0xFF02040A),
-    Color(0xFF0B1220), Color(0xF2080D16), Color(0xB303060B),
+    dark = true,
+    background = Color(0xFF000000),
+    panel = Color(0xFF1C1C1E),
+    outline = Color(0xFF38383A),
+    accent = Color(0xFF0A84FF),
+    secondary = Color(0xFF5E5CE6),
+    success = Color(0xFF30D158),
+    warning = Color(0xFFFF9F0A),
+    error = Color(0xFFFF453A),
+    text = Color(0xFFFFFFFF),
+    secondaryText = Color(0xFF8E8E93),
+    onAccent = Color(0xFFFFFFFF),
+    inset = Color(0xFF2C2C2E),
+    navigation = Color(0xEB161618),
+    scrim = Color(0x99000000),
 )
 
 val LightAppPalette = AppPalette(
-    false, Color(0xFFF3F4F7), Color.White, Color(0xFFDFE2E8),
-    Color(0xFF1265E8), Color(0xFF1265E8), Color(0xFF117854), Color(0xFF956000),
-    Color(0xFFC9343A), Color(0xFF1C1D22), Color(0xFF606571), Color.White,
-    Color(0xFFECEEF3), Color.White, Color(0x99000000),
+    dark = false,
+    background = Color(0xFFF2F2F7),
+    panel = Color(0xFFFFFFFF),
+    outline = Color(0xFFE5E5EA),
+    accent = Color(0xFF007AFF),
+    secondary = Color(0xFF5856D6),
+    success = Color(0xFF34C759),
+    warning = Color(0xFFFF9500),
+    error = Color(0xFFFF3B30),
+    text = Color(0xFF000000),
+    secondaryText = Color(0xFF6C6C70),
+    onAccent = Color(0xFFFFFFFF),
+    inset = Color(0xFFE5E5EA),
+    navigation = Color(0xEBFFFFFF),
+    scrim = Color(0x66000000),
 )
 
 val LocalAppPalette = staticCompositionLocalOf { DarkAppPalette }

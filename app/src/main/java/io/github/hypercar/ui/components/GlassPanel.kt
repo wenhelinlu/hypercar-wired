@@ -31,8 +31,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.hypercar.ui.theme.LocalAppPalette
-import io.github.hypercar.ui.theme.ElectricCyan
 import io.github.hypercar.ui.theme.LocalGlass
+import io.github.hypercar.ui.theme.TextSecondary
 
 /**
  * 玻璃拟态表面 Modifier：
@@ -112,8 +112,8 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = ElectricCyan.copy(alpha = 0.85f),
-        modifier = modifier.padding(start = 4.dp, top = 4.dp),
+        color = TextSecondary,
+        modifier = modifier.padding(start = 6.dp, top = 4.dp),
     )
 }
 

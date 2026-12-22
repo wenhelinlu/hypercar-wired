@@ -55,22 +55,24 @@ data class GlassSpecs(
 )
 
 private fun gradientsFor(p: AppPalette) = GradientSpecs(
-    accent = Brush.horizontalGradient(listOf(p.accent, p.accent.copy(alpha = 0.80f))),
+    accent = Brush.horizontalGradient(listOf(p.accent, p.accent)),
     heroIdle = Brush.linearGradient(listOf(p.accent, p.secondary)),
     heroNegotiating = Brush.linearGradient(listOf(p.secondary, p.accent)),
     heroConnected = Brush.linearGradient(listOf(p.success, p.accent)),
     heroFailed = Brush.linearGradient(listOf(p.error, p.warning)),
-    screenBase = Brush.verticalGradient(if (p.dark)
-        listOf(Color(0xFF080C14), p.background, Color(0xFF04060A))
-        else listOf(p.background, p.background)),
+    screenBase = Brush.verticalGradient(
+        if (p.dark) listOf(Color(0xFF000000), Color(0xFF050507))
+        else listOf(p.background, p.background),
+    ),
 )
 
 private fun glassFor(p: AppPalette) = GlassSpecs(
-    panelTint = if (p.dark) Color(0xAD101827) else Color(0xAFFFFFFF),
-    strokeColor = p.accent.copy(alpha = if (p.dark) 0.24f else 0.18f),
+    panelTint = if (p.dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
+    strokeColor = if (p.dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
+    strokeWidth = 0.75.dp,
     glowColor = p.accent,
     scrimColor = p.scrim,
-    cornerRadius = if (p.dark) 20.dp else 24.dp,
+    cornerRadius = 18.dp,
 )
 
 val LocalGradients = staticCompositionLocalOf { gradientsFor(DarkAppPalette) }
@@ -112,15 +114,15 @@ fun HyperCarTheme(
         surfaceTint = p.accent,
         inverseSurface = p.text,
         inverseOnSurface = p.background,
-        inversePrimary = if (dark) Color(0xFF006B7D) else Color(0xFFB0CCFF),
+        inversePrimary = if (dark) Color(0xFF0055B3) else Color(0xFFB0D4FF),
         outline = p.outline,
-        outlineVariant = if (dark) Color(0xFF16202E) else p.outline,
+        outlineVariant = if (dark) Color(0xFF2C2C2E) else p.outline,
         scrim = Color.Black,
-        surfaceContainerLowest = if (dark) Color(0xFF04060A) else Color.White,
-        surfaceContainerLow = if (dark) Color(0xFF080D15) else Color(0xFFF8F9FC),
-        surfaceContainer = if (dark) Color(0xFF0B111C) else Color(0xFFF1F3F8),
-        surfaceContainerHigh = if (dark) Color(0xFF101826) else Color(0xFFEBEEF4),
-        surfaceContainerHighest = if (dark) Color(0xFF16202F) else Color(0xFFE4E8F0),
+        surfaceContainerLowest = if (dark) Color(0xFF000000) else Color.White,
+        surfaceContainerLow = if (dark) Color(0xFF0D0D0F) else Color(0xFFF7F7FA),
+        surfaceContainer = if (dark) Color(0xFF141416) else Color(0xFFF2F2F7),
+        surfaceContainerHigh = if (dark) Color(0xFF1C1C1E) else Color(0xFFEBEBF0),
+        surfaceContainerHighest = if (dark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA),
     )
     CompositionLocalProvider(
         LocalAppPalette provides p,
@@ -134,16 +136,7 @@ fun HyperCarTheme(
 @Composable
 fun HyperCarBackground(modifier: Modifier = Modifier) {
     val base = LocalGradients.current.screenBase
-    val p = LocalAppPalette.current
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(base)
-        if (p.dark) {
-            drawRect(Brush.radialGradient(
-                listOf(p.accent.copy(alpha = 0.10f), Color.Transparent),
-                center = Offset(size.width * 0.92f, -size.height * 0.05f), radius = size.width * 0.85f))
-            drawRect(Brush.radialGradient(
-                listOf(p.secondary.copy(alpha = 0.13f), Color.Transparent),
-                center = Offset(-size.width * 0.10f, size.height * 1.05f), radius = size.width * 0.95f))
-        }
     }
 }

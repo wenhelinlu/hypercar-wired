@@ -47,7 +47,9 @@ object WiredUsbController {
     @Volatile private var coreStarted = false
     @Volatile private var activeVideoMode: String = "test"
     @Volatile private var activeEnableAudio: Boolean = false
+    @Volatile private var activeEnableTone: Boolean = false
     @Volatile private var testEncoder: WiredTestPatternEncoder? = null
+    @Volatile private var testTone: WiredTestTone? = null
     @Volatile private var uiCaster: SpikeCaster? = null
     @Volatile private var privateHome: CarHomePresentation? = null
 
@@ -58,6 +60,7 @@ object WiredUsbController {
         profileId: String = "generic",
         videoMode: String = "test",
         enableAudio: Boolean = false,
+        enableTone: Boolean = false,
     ) {
         val appCtx = context.applicationContext
         if (!running.compareAndSet(false, true)) {
@@ -66,6 +69,7 @@ object WiredUsbController {
         }
         activeVideoMode = if (videoMode == "ui") "ui" else "test"
         activeEnableAudio = enableAudio
+        activeEnableTone = enableTone && enableAudio
         worker = Thread({
             runSession(appCtx, socketPath, observeOnly, profileId)
         }, "hypercar-wired-usb").apply {
@@ -91,6 +95,72 @@ object WiredUsbController {
         Log.i(TAG, "FORCE_KEY_FRAME broadcast dispatched (mode=$activeVideoMode)")
     }
 
+    /**
+     * Office/offline smoke test: verifies CarHomePresentation + SpikeCaster H.264 encoder
+     * work with applicationContext on this device with zero Shizuku and no car attached.
+     */
+    fun testPrivateUiLocal(context: Context) {
+        val appCtx = context.applicationContext
+        Thread({
+            var localCaster: SpikeCaster? = null
+            var localHome: CarHomePresentation? = null
+            try {
+                val c = SpikeCaster(
+                    width = VIDEO_WIDTH,
+                    height = VIDEO_HEIGHT,
+                    fps = VIDEO_FPS,
+                    bitrate = 4_000_000,
+                    tag = "HyperCarWiredUI",
+                    preferredCodec = VideoCodec.H264,
+                    receiverRateLimited = true,
+                    engineToken = 0L,
+                    projectionTimestamps = true,
+                )
+                localCaster = c
+                val encInfo = c.startEncoder()
+                val surface = c.encoderSurface ?: error("encoder returned null InputSurface")
+                log("TEST_UI_LOCAL encoder ok: $encInfo")
+                val latch = java.util.concurrent.CountDownLatch(1)
+                var openErr: Throwable? = null
+                main.post {
+                    try {
+                        localHome = CarHomePresentation.open(appCtx, surface, VIDEO_WIDTH, VIDEO_HEIGHT, UI_DPI)
+                    } catch (t: Throwable) {
+                        openErr = t
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+                latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                openErr?.let { throw it }
+                val pres = localHome ?: error("CarHomePresentation.open timed out")
+                c.setPushing(false) // no Rust engine attached
+                Thread.sleep(2000L)
+                val drawn = pres.hasDrawn
+                val active = pres.active
+                val encoded = c.encodedFrameCount
+                log("TEST_UI_LOCAL PASS display=${pres.displayId} active=$active hasDrawn=$drawn encodedFrames=$encoded")
+            } catch (t: Throwable) {
+                Log.e(TAG, "TEST_UI_LOCAL FAIL: ${t.message}", t)
+            } finally {
+                val h = localHome
+                if (h != null) {
+                    val closeLatch = java.util.concurrent.CountDownLatch(1)
+                    main.post {
+                        runCatching { h.close() }
+                        closeLatch.countDown()
+                    }
+                    closeLatch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                runCatching { localCaster?.stop() }
+                log("TEST_UI_LOCAL cleaned up")
+            }
+        }, "hypercar-ui-selftest").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     fun stop() {
         if (!running.compareAndSet(true, false)) {
             Log.i(TAG, "wired session not running")
@@ -112,6 +182,11 @@ object WiredUsbController {
         } catch (_: Throwable) {
         }
         uiCaster = null
+        try {
+            testTone?.stop()
+        } catch (_: Throwable) {
+        }
+        testTone = null
         try {
             testEncoder?.stop()
         } catch (_: Throwable) {
@@ -363,11 +438,16 @@ object WiredUsbController {
 
         val started = RustCoreBridge.nativeStart(cfgJson, fd, UsbSocketProvider(client))
         coreStarted = started
-        log("RustCoreBridge.nativeStart returned $started (profile=$profileId mode=$activeVideoMode audio=$activeEnableAudio)")
+        log("RustCoreBridge.nativeStart returned $started (profile=$profileId mode=$activeVideoMode audio=$activeEnableAudio tone=$activeEnableTone)")
     }
 
     @Synchronized
     private fun startVideoOutput(appCtx: Context) {
+        if (activeEnableTone && testTone == null) {
+            val tone = WiredTestTone(log = ::log)
+            testTone = tone
+            tone.start()
+        }
         if (testEncoder != null || uiCaster != null) return
         if (activeVideoMode == "ui") {
             try {

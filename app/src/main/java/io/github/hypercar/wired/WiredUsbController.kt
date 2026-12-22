@@ -236,6 +236,11 @@ object WiredUsbController {
         RustCoreBridge.setListener(object : RustCoreBridge.EventListener {
             override fun onState(state: String, detail: String) {
                 log("CORE state=$state detail=$detail")
+                if (state == "connected" && running.get() && coreStarted && testEncoder == null) {
+                    val enc = WiredTestPatternEncoder(width = 800, height = 456, fps = 30, log = ::log)
+                    testEncoder = enc
+                    enc.start()
+                }
             }
 
             override fun onLog(line: String) {
@@ -277,6 +282,7 @@ object WiredUsbController {
             }
         })
 
+        val rustProfileId = if (profileId == "peugeot_rcc") "peugeot_rcc" else profile.id
         val identityFile = File(context.filesDir, "wired_ed25519_identity.bin")
         val cfgJson = JSONObject()
             .put("device_id", "02:00:00:00:00:01")
@@ -287,20 +293,15 @@ object WiredUsbController {
             .put("height", 456)
             .put("fps", 30)
             .put("video_codec", "h264")
-            .put("screen_resource_lifecycle", true)
+            .put("screen_resource_lifecycle", false)
             .put("enable_audio", false)
-            .put("head_unit_profile", profileId)
+            .put("head_unit_profile", rustProfileId)
             .put("skip_bluetooth_handoff", true)
             .put("identity_path", identityFile.absolutePath)
             .toString()
 
         val started = RustCoreBridge.nativeStart(cfgJson, fd, UsbSocketProvider(client))
         coreStarted = started
-        log("RustCoreBridge.nativeStart returned $started")
-        if (started && testEncoder == null) {
-            val enc = WiredTestPatternEncoder(width = 800, height = 456, fps = 30, log = ::log)
-            testEncoder = enc
-            enc.start()
-        }
+        log("RustCoreBridge.nativeStart returned $started (profile=$rustProfileId)")
     }
 }

@@ -199,6 +199,7 @@ pub struct Modes {
     screen_permanent_generation: u64,
     m2pro_video: M2ProVideo,
     pub(crate) lincoln: bool,
+    pub(crate) peugeot_rcc: bool,
     // The temporary transport is only valid until the authenticated handoff is committed.
     m2pro_retained_transport: Option<u64>,
     pub(crate) m2pro_return: Option<crate::screen::keyframe::ReturnWindow>,
@@ -467,6 +468,7 @@ impl Modes {
     pub fn screen_owned(&self) -> bool { self.resources[0].current == 1 }
     pub(crate) fn set_receiver_profile(&mut self, profile: &str) {
         self.lincoln = profile == "lincoln_generic";
+        self.peugeot_rcc = profile == "peugeot_rcc";
     }
     pub(crate) fn m2pro_locked_initial_screen(&self) -> bool {
         self.resources[0] == Resource::owned(2, NEVER, NEVER)
@@ -824,6 +826,7 @@ impl Modes {
             let mut screen = entries.iter().filter(|r| resource_id(r) == Some(0));
             screen.next().and_then(|r| integer(r, "transferType")) == Some(2) && screen.next().is_none()
         });
+        let before_screen = self.resources[0].clone();
         let previous_transport = self.main_transport_generation();
         let accepted = command.get("params").map(|p| self.change(p)).unwrap_or(false);
         // Only a committed receiver main-audio request (including an identical Take) advances this clock.
@@ -847,6 +850,20 @@ impl Modes {
                 }
             }
             self.track_screen_change(&before);
+            if self.peugeot_rcc
+                && before_screen.take == NEVER
+                && self.resources[0].current == 2
+                && self.resources[0].take <= USER_INITIATED
+            {
+                let before_claim = self.resources[0].clone();
+                let unlocked_take = self.resources[0].take;
+                let claimed = self.resources[0].take_by(1, USER_INITIATED, ANYTIME, ANYTIME);
+                self.track_screen_change(&before_claim);
+                crate::emit_log(&format!(
+                    "MODES: peugeot_rcc screen take unlocked ({}->{unlocked_take}); local claim accepted={claimed} {}",
+                    before_screen.take, self.diagnostics()
+                ));
+            }
             if promote && before.current == 0 && self.screen_owned() {
                 self.m2pro_retained_transport = Some(previous_transport);
                 crate::emit_log(&format!("M2PRO: screen Untake received for type 110 transport={previous_transport} grant={}",
@@ -1562,5 +1579,57 @@ mod speech_resource_tests {
             assert_eq!(m.resources[0],screen);
             assert_eq!(m.apps[if speech{0}else{2}],1);
         }
+    }
+    #[test] fn peugeot_rcc_claims_screen_when_receiver_relaxes_take_from_never_to_user_initiated() {
+        let info = Value::dict(vec![("modes", Value::dict(vec![
+            ("resources", Value::array(vec![
+                Value::dict(vec![
+                    ("resourceID", Value::int(1)), ("transferType", Value::int(1)),
+                    ("transferPriority", Value::int(500)), ("takeConstraint", Value::int(1000)),
+                    ("borrowConstraint", Value::int(100)),
+                ]),
+                Value::dict(vec![
+                    ("resourceID", Value::int(2)), ("transferType", Value::int(1)),
+                    ("transferPriority", Value::int(500)), ("takeConstraint", Value::int(500)),
+                    ("borrowConstraint", Value::int(100)),
+                ]),
+            ])),
+        ]))]);
+        let unlock = Value::dict(vec![
+            ("type", Value::str("changeModes")),
+            ("params", Value::dict(vec![("resources", Value::array(vec![Value::dict(vec![
+                ("resourceID", Value::int(1)), ("transferType", Value::int(1)),
+                ("transferPriority", Value::int(500)), ("takeConstraint", Value::int(500)),
+                ("borrowConstraint", Value::int(100)),
+            ])]))])),
+        ]);
+        let gen = std::sync::atomic::AtomicU64::new(0);
+
+        let mut generic = Modes::from_info(&info, false, false);
+        assert!(!generic.screen_owned());
+        let _ = generic.response(&unlock, &gen).unwrap();
+        assert!(!generic.screen_owned(), "non-peugeot_rcc profiles must keep receiver ownership");
+
+        let mut peugeot = Modes::from_info(&info, false, false);
+        peugeot.set_receiver_profile("peugeot_rcc");
+        assert!(!peugeot.screen_owned());
+        let reply = peugeot.response(&unlock, &gen).unwrap();
+        let ack = bplist::parse(&reply.body).unwrap();
+        let ack_screen = ack.get("params").unwrap().get("resources").unwrap().as_array().unwrap()[0].clone();
+        assert_eq!(integer(&ack_screen, "entity"), Some(2), "RTSP#2 ACK confirms receiver request first");
+        assert!(peugeot.screen_owned(), "local claim takes screen for subsequent modesChanged");
+        assert!(peugeot.main_video_allowed());
+
+        // Receiver reclaiming with takeConstraint=1000 must stay owned by receiver.
+        let lock = Value::dict(vec![
+            ("type", Value::str("changeModes")),
+            ("params", Value::dict(vec![("resources", Value::array(vec![Value::dict(vec![
+                ("resourceID", Value::int(1)), ("transferType", Value::int(1)),
+                ("transferPriority", Value::int(500)), ("takeConstraint", Value::int(1000)),
+                ("borrowConstraint", Value::int(100)),
+            ])]))])),
+        ]);
+        let _ = peugeot.response(&lock, &gen).unwrap();
+        assert!(!peugeot.screen_owned());
     }
 }

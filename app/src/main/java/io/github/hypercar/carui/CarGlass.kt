@@ -228,35 +228,28 @@ internal enum class CarGlass { Dock, Page, Group, Control, Selected, Popup }
 @Composable
 internal fun Modifier.carGlass(radius: Dp, style: CarGlass): Modifier {
     val dark = CarDark
+    val shape = RoundedCornerShape(radius)
     val tint = when (style) {
-        CarGlass.Dock -> if (dark) Color(0xA00A1326) else DayDockTint
-        CarGlass.Page -> if (dark) Color(0xBC0B1426) else Color(0xB8F4F9FF)
-        CarGlass.Group -> if (dark) Color(0x69324360) else Color(0x8CFFFFFF)
-        CarGlass.Control -> if (dark) Color(0x98202C40) else Color(0xA8FFFFFF)
-        CarGlass.Selected -> CarAccent.copy(alpha = if (dark) .22f else .13f)
-        CarGlass.Popup -> if (dark) Color(0xED101C2E) else Color(0xEEF5FAFF)
+        CarGlass.Dock -> if (dark) Color(0xE01C1C1E) else Color(0xE6F2F2F7)
+        CarGlass.Page -> if (dark) Color(0xE61C1C1E) else Color(0xEBFFFFFF)
+        CarGlass.Group -> if (dark) Color(0xB82C2C2E) else Color(0xCCF2F2F7)
+        CarGlass.Control -> if (dark) Color(0xCC2C2C2E) else Color(0xE0FFFFFF)
+        CarGlass.Selected -> CarAccent.copy(alpha = if (dark) .24f else .14f)
+        CarGlass.Popup -> if (dark) Color(0xF51C1C1E) else Color(0xF5FFFFFF)
     }
-    val fixed = style == CarGlass.Dock || style == CarGlass.Page
-    val rim = if (style == CarGlass.Selected) CarAccent.copy(alpha = .70f)
-        else if (dark) Color(0x525CAFFF) else Color(0x596C97C6)
-    val glass = liquidSurface(radius, tint, rim, frosted = fixed, refract = fixed || style == CarGlass.Popup)
-    return if (style == CarGlass.Dock && !dark) glass.dayDockCrystal(radius) else glass
+    val rim = when {
+        style == CarGlass.Selected -> CarAccent.copy(alpha = 0.65f)
+        dark -> Color.White.copy(alpha = 0.10f)
+        else -> Color.Black.copy(alpha = 0.08f)
+    }
+    return clip(shape).background(tint, shape).border(0.6.dp, rim, shape)
 }
 
-/** Outline only. Keep live map pixels and application icons unfiltered. */
+/** Outline only. Keep live map pixels and application icons crisp and true to color. */
 @Composable
 internal fun Modifier.carGlassFrame(radius: Dp, gloss: Boolean = false): Modifier {
     val shape = RoundedCornerShape(radius)
     val dark = CarDark
-    val edge = remember(dark) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) .54f else .90f),
-            Color(0x408EC7FF), Color(0x669FA8FF), Color(0xAAFFFFFF)))
-    }
-    return clip(shape).border(1.dp, edge, shape).then(if (!gloss) Modifier else Modifier.drawWithCache {
-        val shine = Brush.verticalGradient(listOf(Color(0x44FFFFFF), Color.Transparent), endY = size.height * .55f)
-        onDrawWithContent {
-            drawContent()
-            drawRect(shine)
-        }
-    })
+    val edge = if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.09f)
+    return clip(shape).border(0.6.dp, edge, shape)
 }

@@ -357,13 +357,7 @@ private fun CarHomeContent(
         }
             DockItems(bottomDock,
                 dockPosition
-                    .carGlass(if (bottomDock) 26.dp else 28.dp, CarGlass.Dock)
-                    .border(
-                        width = 0.75.dp,
-                        color = Color.White.copy(alpha = if (dark) 0.14f else 0.48f),
-                        shape = RoundedCornerShape(if (bottomDock) 26.dp else 28.dp),
-                    )
-                    .dockLight(horizontal = bottomDock, phase = lightPhase)
+                    .carGlass(18.dp, CarGlass.Dock)
                     .padding(horizontal = if (bottomDock) 12.dp else 0.dp, vertical = if (bottomDock) 0.dp else 10.dp)
                     // Keep the trailing action at the far edge when everything fits.
                     // On narrower receivers scroll only the content, never the glass.
@@ -480,13 +474,7 @@ private fun CarHomeContent(
                 // 放进同一列后由 CenterHorizontally 统一对齐。
                 val onHome = !apps && !settings && !about && (projection == null || projectionInMusicCard) && destination == null
                 if (!limits.nonMusicLists || !onHome) DockAction(
-                    modifier = Modifier
-                        .carGlass(14.dp, CarGlass.Control)
-                        .border(
-                            width = 0.6.dp,
-                            color = Color.White.copy(alpha = if (dark) 0.16f else 0.45f),
-                            shape = RoundedCornerShape(14.dp),
-                        ),
+                    modifier = Modifier.carGlass(12.dp, CarGlass.Control),
                     onClick = {
                         MapController.cancelPendingFullscreen()
                         if (onHome) {

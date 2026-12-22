@@ -126,6 +126,7 @@ object ShizukuTools {
     internal suspend fun awaitWakeGrant() = authorization.awaitWakeGrant()
 
     suspend fun verifyReady(): Boolean {
+        if (WiredRootShell.isReady) return true
         val verified = withContext(Dispatchers.IO) { verifyGrant() }
         return verified != null && verified === currentGrant
     }
@@ -189,9 +190,11 @@ object ShizukuTools {
 
     /** Only read-only Wi-Fi queries may continue on the worker after a join is cancelled. */
     internal suspend fun readWifi(scanResults: Boolean = false, current: () -> Boolean): String? {
-        val grant = currentGrant ?: return null
+        val grant = currentGrant
+        val useRoot = grant == null && WiredRootShell.isReady
+        if (grant == null && !useRoot) return null
         val command = if (scanResults) "timeout 2 cmd wifi list-scan-results" else "timeout 2 cmd wifi status"
-        fun valid() = currentGrant === grant && current()
+        fun valid() = (if (useRoot) WiredRootShell.isReady else currentGrant === grant) && current()
         return wifiReader.read(3_000L, ::valid) { doExec(command, 3_000L, ::valid) }
     }
 

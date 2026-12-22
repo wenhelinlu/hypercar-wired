@@ -105,62 +105,63 @@ object SpikeShell {
     fun isConnected(): Boolean = userServiceBinder != null || WiredRootShell.isSpikeConnected
 
     internal fun divertedPlaybackCounts(): IntArray? {
-        val bound = currentBinding() ?: return null
-        return runCatching { bound.service.divertedPlaybackCounts() }.getOrNull()
-            ?.takeIf { currentBinding()?.service === bound.service }
+        val bound = activeService() ?: return null
+        return runCatching { bound.divertedPlaybackCounts() }.getOrNull()
+            ?.takeIf { activeService() === bound }
     }
 
-    fun startAudioCapture(owner: IBinder): android.os.ParcelFileDescriptor? = service?.startAudioCapture(owner)
+    fun startAudioCapture(owner: IBinder): android.os.ParcelFileDescriptor? = activeService()?.startAudioCapture(owner)
     fun startSplitAudioCapture(owner: IBinder, navigationUid: Int): Array<android.os.ParcelFileDescriptor>? =
-        service?.startSplitAudioCapture(owner, navigationUid)
+        activeService()?.startSplitAudioCapture(owner, navigationUid)
     fun startTimedAudioCapture(owner: IBinder, navigationUid: Int): Array<android.os.ParcelFileDescriptor>? =
-        service?.startTimedAudioCapture(owner, navigationUid)
+        activeService()?.startTimedAudioCapture(owner, navigationUid)
     internal fun startWechatSplitCapture(owner: IBinder, navUid: Int, wxUid: Int, offer: IWechatAudioOffer) =
-        requestOutputJournal()?.startWechatSplitCapture(owner, navUid, wxUid, offer)
+        (requestOutputJournal() ?: WiredRootShell.spikeShell?.takeIf { it.asBinder().isBinderAlive })
+            ?.startWechatSplitCapture(owner, navUid, wxUid, offer)
     internal fun findWechatVoiceWindow(caller: String): Boolean =
-        currentBinding()?.service?.findWechatVoiceWindow(caller) == true
+        activeService()?.findWechatVoiceWindow(caller) == true
 
     internal fun clickWechatVoiceButton(caller: String, answer: Boolean, guard: IWechatClickGuard) =
-        currentBinding()?.service?.clickWechatVoiceButton(caller, answer, guard) == true
+        activeService()?.clickWechatVoiceButton(caller, answer, guard) == true
 
     internal fun setWechatIncoming(owner: IBinder, incoming: Boolean) {
-        service?.setWechatIncoming(owner, incoming)
+        activeService()?.setWechatIncoming(owner, incoming)
     }
-    fun stopAudioCapture() { service?.stopAudioCapture() }
+    fun stopAudioCapture() { activeService()?.stopAudioCapture() }
     fun requestPlaybackMediaRefresh(owner: IBinder, admission: IPlaybackMediaRefreshAdmission): Boolean =
-        service?.requestPlaybackMediaRefresh(owner, admission) == true
+        activeService()?.requestPlaybackMediaRefresh(owner, admission) == true
     internal fun pollCallAudioIdentity(verify: Boolean, log: (String) -> Unit): CallAudioBridgeIdentity? {
-        val bound = (if (verify) requestOutputJournal() else service) ?: return null
+        val bound = (if (verify) requestOutputJournal() ?: activeService() else activeService()) ?: return null
         return pollCallAudioIdentity(bound, verify, log)
     }
 
     internal fun probeHfpCallIdentity(stillOnHfp: () -> Boolean, log: (String) -> Unit): Deferred<String?>? {
-        val bound = currentBinding()?.service ?: return null
+        val bound = activeService() ?: return null
         return hfpIdentityProbeScope.async {
-            if (service !== bound || !stillOnHfp()) return@async null
+            if (activeService() !== bound || !stillOnHfp()) return@async null
             val call = runCatching { pollCallAudioIdentity(bound, verify = true, log) }.getOrNull()
-            call?.retryKey?.takeIf { service === bound && stillOnHfp() }
+            call?.retryKey?.takeIf { activeService() === bound && stillOnHfp() }
         }
     }
 
     private fun pollCallAudioIdentity(bound: ISpikeShell, verify: Boolean, log: (String) -> Unit): CallAudioBridgeIdentity? {
         val delivery = synchronized(callDiagnosticBindingLock) {
-            if (service !== bound) return null
+            if (activeService() !== bound) return null
             val binder = bound.asBinder()
             val current = callDiagnosticBinding?.takeIf { it.binder == binder }
                 ?: CallDiagnosticBinding(binder, CallAudioDiagnosticDelivery()).also { callDiagnosticBinding = it }
             current.delivery
         }
         val snapshot = bound.pollCallAudioIdentity(verify, delivery.publishedThrough) ?: return null
-        if (service !== bound || snapshot.size < 3) return null
+        if (activeService() !== bound || snapshot.size < 3) return null
         val firstSequence = snapshot[2].toLongOrNull()?.takeIf { it > 0 } ?: return null
         delivery.publish(CallAudioDiagnosticBatch(firstSequence, snapshot.drop(3))) { log("CALL-AUDIO: $it") }
-        if (service !== bound || snapshot[0].isEmpty() || snapshot[1].isEmpty()) return null
+        if (activeService() !== bound || snapshot[0].isEmpty() || snapshot[1].isEmpty()) return null
         return CallAudioBridgeIdentity(snapshot[0], snapshot[1])
     }
 
     internal suspend fun flushCallAudioDiagnosticsForExport(log: (String) -> Unit) {
-        val bound = service ?: return
+        val bound = activeService() ?: return
         val read = callAudioProbeScope.async {
             runCatching { pollCallAudioIdentity(bound, verify = false, log) }
         }
@@ -168,12 +169,12 @@ object SpikeShell {
         finally { read.cancel() }
     }
 
-    fun callAudioStatus(): String? = service?.callAudioStatus()
+    fun callAudioStatus(): String? = activeService()?.callAudioStatus()
     suspend fun awaitCallAudioOfferStatus(token: Long, offer: Long): String? {
-        val bound = service ?: return null
+        val bound = activeService() ?: return null
         // Await the result separately so an uninterruptible Binder call cannot extend the deadline.
         val read = callAudioProbeScope.async {
-            while (service === bound) {
+            while (activeService() === bound) {
                 val status = runCatching { bound.callAudioOfferStatus(token, offer) }.getOrElse { return@async null }
                 if (status != null) return@async status
                 delay(100L)
@@ -189,10 +190,11 @@ object SpikeShell {
 
     fun openCallAudio(owner: IBinder, token: Long, offer: Long, callId: String, rate: Int,
                       route: ICallAudioRoute): android.os.ParcelFileDescriptor? =
-        requestOutputJournal()?.openCallAudio(owner, token, offer, callId, rate, route)
-    fun closeCallAudio(token: Long) { service?.closeCallAudio(token) }
-    fun revokeCallAudio(token: Long, offer: Long) { service?.revokeCallAudio(token, offer) }
-    fun audioCaptureStatus(): String = service?.audioCaptureStatus() ?: "shell disconnected"
+        (requestOutputJournal() ?: WiredRootShell.spikeShell?.takeIf { it.asBinder().isBinderAlive })
+            ?.openCallAudio(owner, token, offer, callId, rate, route)
+    fun closeCallAudio(token: Long) { activeService()?.closeCallAudio(token) }
+    fun revokeCallAudio(token: Long, offer: Long) { activeService()?.revokeCallAudio(token, offer) }
+    fun audioCaptureStatus(): String = activeService()?.audioCaptureStatus() ?: "shell disconnected"
     fun startBluetoothDiscoverable(owner: IBinder, token: String, seconds: Int): String =
         call("startBluetoothDiscoverable") { it.startBluetoothDiscoverable(owner, token, seconds) }
     fun stopBluetoothDiscoverable(token: String): String =
@@ -215,7 +217,7 @@ object SpikeShell {
         readWifiState(200L) { it.isWifiSelectionAwaitingChoice(token) } == true
 
     private suspend fun readWifiState(waitMs: Long, query: (ISpikeShell) -> Boolean): Boolean? {
-        val bound = service ?: return null
+        val bound = activeService() ?: return null
         if (waitMs <= 0) return null
         // Binder reads cannot be interrupted. A stalled read must not hold up a new endpoint.
         val read = wifiProbeScope.async { runCatching { query(bound) }.getOrNull() }
@@ -243,7 +245,7 @@ object SpikeShell {
         call("prepareProjection") { it.prepareProjection(retainedMapName) }
 
     internal fun captureInstrumentMap(id: Int, w: Int, h: Int, plan: InstrumentMapCapture): android.graphics.Bitmap? {
-        val shell = service ?: return null
+        val shell = activeService() ?: return null
         return readMapPixels(plan) { memory ->
             shell.captureInstrumentMap(displayOwner, id, w, h, plan.areaWidth, plan.areaHeight,
                 plan.fillBackground, plan.left, memory)
@@ -473,7 +475,7 @@ object SpikeShell {
     // audio/display service or remove a shared Shizuku record to recover a missing callback.
     private class MapHost(val service: ISpikeShell, val current: () -> Boolean)
     private val mapHost = java.util.concurrent.atomic.AtomicReference<MapHost?>()
-    private fun mapService(): ISpikeShell? = currentBinding()?.service ?: mapHost.get()?.let {
+    private fun mapService(): ISpikeShell? = activeService() ?: mapHost.get()?.let {
         if (it.service.asBinder().isBinderAlive && it.current()) it.service else null
     }
     internal val mapServiceBinder: IBinder? get() = mapService()?.asBinder()
@@ -543,14 +545,14 @@ object SpikeShell {
     }
 
     internal fun refreshProjectionSurface(expected: IBinder, id: Int, surface: Surface, current: () -> Boolean): Boolean {
-        val shell = currentBinding()?.service?.takeIf { id > 0 && it.asBinder() === expected && surface.isValid }
+        val shell = activeService()?.takeIf { id > 0 && it.asBinder() === expected && surface.isValid }
             ?: return false
         // Re-submit the existing output in one transaction. Never leave a live display detached.
         return runCatching { current() && shell.updateDisplaySurface(id, surface, 0, 0, 0).startsWith("OK") }.getOrDefault(false)
     }
 
     internal fun restoreProjectionDisplayPower(expected: IBinder, id: Int): String {
-        val shell = currentBinding()?.service?.takeIf { id > 0 && it.asBinder() === expected }
+        val shell = activeService()?.takeIf { id > 0 && it.asBinder() === expected }
             ?: return "stale"
         return runCatching { shell.restoreProjectionDisplayPower(displayOwner, id) }
             .getOrElse { "failed=${it.javaClass.simpleName}" }
@@ -564,11 +566,11 @@ object SpikeShell {
         flags: Int = 0,
         name: String = "hypercar-d2",
     ): String = runCatching {
-        service?.createDisplay(displayOwner, surface, width, height, dpi, flags, name) ?: "ERR 未连接"
+        activeService()?.createDisplay(displayOwner, surface, width, height, dpi, flags, name) ?: "ERR 未连接"
     }.getOrElse { "ERR ${it.javaClass.simpleName}: ${it.message}" }
 
     fun releaseDisplay(): String = runCatching {
-        service?.releaseDisplay() ?: "ERR 未连接"
+        activeService()?.releaseDisplay() ?: "ERR 未连接"
     }.getOrElse { "ERR ${it.javaClass.simpleName}: ${it.message}" }
 
     internal data class MediaCardDisplay(val id: Int, val owner: ISpikeShell)
@@ -595,12 +597,12 @@ object SpikeShell {
     }.getOrElse { "ERR ${it.javaClass.simpleName}: ${it.message}" }
 
     fun status(): String = runCatching {
-        service?.status() ?: "ERR 未连接"
+        activeService()?.status() ?: "ERR 未连接"
     }.getOrElse { "ERR ${it.javaClass.simpleName}: ${it.message}" }
 
     /** 真息屏：物理面板断电（系统保持唤醒），false=断电，true=点亮。 */
     fun setPhysicalScreenPower(on: Boolean): Boolean = runCatching {
-        service?.setPhysicalScreenPower(on) ?: false
+        activeService()?.setPhysicalScreenPower(on) ?: false
     }.getOrDefault(false)
 
     fun motion(displayId: Int, action: Int, x: Int, y: Int, downTimeMs: Long): String =

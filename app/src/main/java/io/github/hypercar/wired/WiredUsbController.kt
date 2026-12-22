@@ -46,7 +46,8 @@ object WiredUsbController {
     private const val TAG = "HyperCarWired"
     private const val VIDEO_WIDTH = 800
     private const val VIDEO_HEIGHT = 456
-    private const val VIDEO_FPS = 30
+    private const val VIDEO_FPS = 60
+    private const val VIDEO_BITRATE = 8_000_000
     private const val UI_DPI = 160
 
     data class WiredState(
@@ -154,7 +155,7 @@ object WiredUsbController {
                     width = VIDEO_WIDTH,
                     height = VIDEO_HEIGHT,
                     fps = VIDEO_FPS,
-                    bitrate = 4_000_000,
+                    bitrate = VIDEO_BITRATE,
                     tag = "HyperCarWiredUI",
                     preferredCodec = VideoCodec.H264,
                     receiverRateLimited = true,

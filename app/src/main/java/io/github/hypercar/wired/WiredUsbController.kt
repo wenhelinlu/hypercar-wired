@@ -282,7 +282,6 @@ object WiredUsbController {
             }
         })
 
-        val rustProfileId = if (profileId == "peugeot_rcc") "peugeot_rcc" else profile.id
         val identityFile = File(context.filesDir, "wired_ed25519_identity.bin")
         val cfgJson = JSONObject()
             .put("device_id", "02:00:00:00:00:01")
@@ -295,13 +294,13 @@ object WiredUsbController {
             .put("video_codec", "h264")
             .put("screen_resource_lifecycle", false)
             .put("enable_audio", false)
-            .put("head_unit_profile", rustProfileId)
+            .put("head_unit_profile", profileId)
             .put("skip_bluetooth_handoff", true)
             .put("identity_path", identityFile.absolutePath)
             .toString()
 
         val started = RustCoreBridge.nativeStart(cfgJson, fd, UsbSocketProvider(client))
         coreStarted = started
-        log("RustCoreBridge.nativeStart returned $started (profile=$rustProfileId)")
+        log("RustCoreBridge.nativeStart returned $started (profile=$profileId)")
     }
 }

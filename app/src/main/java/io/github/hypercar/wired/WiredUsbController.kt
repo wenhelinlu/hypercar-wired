@@ -355,11 +355,12 @@ object WiredUsbController {
                     return@Thread
                 }
                 val code = runCatching { proc.exitValue() }.getOrDefault(-1)
-                val summary = out.lineSequence().lastOrNull { it.isNotBlank() }?.take(100) ?: "exit=$code"
-                _state.value = _state.value.copy(
+                val summary = out.lineSequence().lastOrNull { it.isNotBlank() }?.take(80) ?: "exit=$code"
+                val cur = _state.value
+                _state.value = cur.copy(
                     busy = false,
-                    phase = if (code == 0) (_state.value.phase.takeIf { _state.value.running } ?: "等待插线/车机确认") else "启动失败 ($code)",
-                    lastLog = summary,
+                    phase = if (code == 0) (cur.phase.takeIf { cur.running } ?: "等待插线/车机确认") else "启动失败 ($code)",
+                    lastLog = if (code == 0 && cur.running) cur.lastLog else summary,
                 )
             } catch (t: Throwable) {
                 _state.value = _state.value.copy(
@@ -472,6 +473,31 @@ object WiredUsbController {
                 },
                 onMfiResult = { ok ->
                     log("MFi verification result: ok=$ok")
+                    if (ok && !coreStarted) {
+                        // Peugeot 308 RCC never sends 0x4301; start probing NCM IPv6 shortly after MFi passes
+                        // instead of stalling 60s on Iap2SenderSession.run().
+                        Thread({
+                            var tries = 0
+                            while (running.get() && client.isConnected && !coreStarted && tries < 25) {
+                                Thread.sleep(1500L)
+                                if (coreStarted || !running.get()) break
+                                val peerV6 = client.state.carIpv6
+                                if (peerV6.isNotBlank()) {
+                                    for (port in intArrayOf(5000, 7000)) {
+                                        if (coreStarted || !running.get()) break
+                                        log("probing wired AirPlay peer $peerV6:$port")
+                                        maybeStartAirPlayAt(context, client, peerV6, port, profileId)
+                                    }
+                                } else if (tries % 2 == 0) {
+                                    log("waiting NCM IPv6 peer (ncm=${client.state.ncmIfname})")
+                                }
+                                tries++
+                            }
+                        }, "wired-airplay-probe").apply {
+                            isDaemon = true
+                            start()
+                        }
+                    }
                 },
                 onEndpoint = { ep ->
                     log("received 0x4301 CarPlayEndpoint: port=${ep.airPlayPort} ips=${ep.ipAddresses} gw=${ep.gateway} id=${ep.deviceIdentifier}")
@@ -497,6 +523,8 @@ object WiredUsbController {
                             log("probing wired AirPlay peer $peerV6:$port")
                             maybeStartAirPlayAt(context, client, peerV6, port, profileId)
                         }
+                    } else {
+                        log("waiting NCM IPv6 peer (ncm=${client.state.ncmIfname})")
                     }
                     nextProbeAt = System.currentTimeMillis() + 2000L
                 }

@@ -64,7 +64,12 @@ class UsbIap2LinkChannel(
 
     private fun ioLoop() {
         while (!closed.get() && bridge.isConnected) {
-            val rx = bridge.pollIap2Rx(50L)
+            val rx = try {
+                bridge.pollIap2Rx(50L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return
+            }
             synchronized(engineLock) {
                 val now = nowMillis()
                 if (rx != null && rx.isNotEmpty()) {

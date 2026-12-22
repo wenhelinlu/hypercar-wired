@@ -287,7 +287,20 @@ object WiredUsbController {
             line.contains("stopped") -> "已停止"
             else -> _state.value.phase
         }
-        _state.value = _state.value.copy(phase = phase, lastLog = line.take(120))
+        val noisy = line.startsWith("CORE stats ") ||
+            line.startsWith("CORE: MEDIA-TIMELINE:") ||
+            line.startsWith("CORE: AUDIO-UDP-RETRY:") ||
+            line.startsWith("CORE: AUDIO-PACING:") ||
+            line.startsWith("CORE: AUDIO-LEVEL:") ||
+            line.startsWith("CORE: AUDIO-FEEDBACK:") ||
+            line.startsWith("CORE: AUDIO-RTCP:") ||
+            line.startsWith("CORE: AUDIO: ") ||
+            line.startsWith("CORE: PIPELINE#") ||
+            line.startsWith("CORE: VIDEO:") ||
+            line.startsWith("CORE: VIDEO-FEEDBACK:") ||
+            line.startsWith("pushed sysaudio ")
+        if (noisy && phase == _state.value.phase) return
+        _state.value = _state.value.copy(phase = phase, lastLog = line.take(80))
     }
 
     /**
@@ -348,9 +361,10 @@ object WiredUsbController {
     fun stopFromUi() {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, phase = "正在安全停止…", lastLog = "调用 m4-stop.sh")
-        stop()
         Thread({
             try {
+                // MUST run off the main thread (closes sockets, stops encoder & Tokio runtime).
+                stop()
                 val proc = ProcessBuilder("su", "-c", "sh /data/local/tmp/m4-stop.sh").redirectErrorStream(true).start()
                 val out = runCatching { proc.inputStream.bufferedReader().readText() }.getOrDefault("")
                 val finished = proc.waitFor(15L, TimeUnit.SECONDS)

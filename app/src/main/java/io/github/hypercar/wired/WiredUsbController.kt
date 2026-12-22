@@ -159,8 +159,22 @@ object WiredUsbController {
             log("Iap2SenderSession returned endpoint: port=${endpoint.airPlayPort} ips=${endpoint.ipAddresses}")
             maybeStartAirPlay(context, client, endpoint, profile.id)
 
-            // Keep wired session alive while link/bridge remain connected.
+            // Keep wired session alive while link/bridge remain connected; if 0x4301 wasn't
+            // offered (e.g. Peugeot 308 RCC wired AirTunes/210.81 on port 5000), probe the
+            // discovered CDC NCM IPv6 neighbor directly.
+            var nextProbeAt = 0L
             while (running.get() && client.isConnected && link.isAlive) {
+                if (!coreStarted && System.currentTimeMillis() >= nextProbeAt) {
+                    val peerV6 = client.state.carIpv6
+                    if (peerV6.isNotBlank()) {
+                        for (port in intArrayOf(5000, 7000)) {
+                            if (coreStarted || !running.get()) break
+                            log("probing wired AirPlay peer $peerV6:$port")
+                            maybeStartAirPlayAt(context, client, peerV6, port, profile.id)
+                        }
+                    }
+                    nextProbeAt = System.currentTimeMillis() + 2000L
+                }
                 Thread.sleep(500L)
             }
         } catch (t: Throwable) {
@@ -190,9 +204,20 @@ object WiredUsbController {
         } else {
             rawHost
         }
-        val port = if (ep.airPlayPort > 0) ep.airPlayPort else 7000
+        val port = if (ep.airPlayPort > 0) ep.airPlayPort else 5000
+        maybeStartAirPlayAt(context, client, scopedHost, port, profileId)
+    }
+
+    private fun maybeStartAirPlayAt(
+        context: Context,
+        client: UsbBridgeClient,
+        scopedHost: String,
+        port: Int,
+        profileId: String,
+    ) {
+        if (coreStarted || !running.get()) return
         log("opening AirPlay TCP control FD via carplay-usbd -> $scopedHost:$port")
-        val fd = client.openTcpFd(scopedHost, port, 5000)
+        val fd = client.openTcpFd(scopedHost, port, 3000)
         if (fd < 0) {
             log("openTcpFd failed for $scopedHost:$port")
             return

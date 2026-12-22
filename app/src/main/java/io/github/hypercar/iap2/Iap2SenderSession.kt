@@ -172,6 +172,8 @@ class Iap2SenderSession internal constructor(
     },
     private val mediaOutput: Iap2NowPlayingSession.QueuedOutput? = null,
     private val onMfiResult: (Boolean) -> Unit = {},
+    /** Wired USB CarPlay mode: skip 0x5702/0x5703 Wi-Fi credentials and include 0x4300 group 0. */
+    private val wiredUsb: Boolean = false,
 ) {
     internal val deviceUuidLink = Iap2DeviceUuid.link()
     private var parser = Iap2Csm.Parser()
@@ -623,7 +625,7 @@ class Iap2SenderSession internal constructor(
             )
         }
         val wifiFromExchange: Iap2Messages.WifiConfiguration? =
-            if (!legacyWifiExchange) {
+            if (!legacyWifiExchange || wiredUsb) {
                 null
             } else {
                 send(Iap2MessageIds.REQUEST_ACCESSORY_WIFI_CONFIGURATION)
@@ -1735,7 +1737,7 @@ class Iap2SenderSession internal constructor(
 
     private fun carPlayAvailabilityBody(): ByteArray {
         val id9 = profile.id == HeadUnitProfiles.BMW_ID9.id
-        val body = Iap2Messages.carPlayAvailability(bluetoothMac, includeWiredGroup = usesDualAvailability)
+        val body = Iap2Messages.carPlayAvailability(bluetoothMac, includeWiredGroup = usesDualAvailability || wiredUsb)
         if (id9) log("ID9-4300: groups=0,1 csmBytes=${body.size + Iap2Csm.HEADER_BYTES} " +
             "group0Available=true identifierChars=24 identifierSource=local-bt-sha256; " +
             "single-variable experiment, not confirmed SETUP-400 fix")

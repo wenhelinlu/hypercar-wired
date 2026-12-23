@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -307,49 +310,59 @@ private fun ExportPathHint(path: String?, onCopyPath: () -> Unit) {
 @Composable
 private fun LogList(logs: List<String>, lastLogId: Long, modifier: Modifier = Modifier) {
     val listState = rememberLazyListState()
-    GlassPanel(
+    androidx.compose.material3.Surface(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
-        if (logs.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.phone_no_logs_yet),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = TextPrimary,
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.phone_empty_log_hint),
-                    style = MonoLogLine,
-                    color = TextSecondary,
-                )
-            }
-        } else {
-            // Only override key-based anchoring when already following the newest line.
-            SideEffect {
-                if (!listState.isScrollInProgress && listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset == 0) {
-                    listState.requestScrollToItem(0)
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            if (logs.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.Terminal,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.phone_no_logs_yet),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.phone_empty_log_hint),
+                        style = MonoLogLine,
+                        color = TextSecondary,
+                    )
                 }
-            }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(bottom = LocalFloatingNavBarClearance.current),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                // 反转显示：最新日志在最上方
-                items(logs.size, key = { index -> lastLogId - index }) { index ->
-                    DiagnosticsLogRow(line = logs[logs.lastIndex - index])
+            } else {
+                // Only override key-based anchoring when already following the newest line.
+                SideEffect {
+                    if (!listState.isScrollInProgress && listState.firstVisibleItemIndex == 0 &&
+                        listState.firstVisibleItemScrollOffset == 0) {
+                        listState.requestScrollToItem(0)
+                    }
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = LocalFloatingNavBarClearance.current),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    // 反转显示：最新日志在最上方
+                    items(logs.size, key = { index -> lastLogId - index }) { index ->
+                        DiagnosticsLogRow(line = logs[logs.lastIndex - index])
+                    }
                 }
             }
         }

@@ -275,7 +275,7 @@
     <string name="phone_theme_mode">"主题模式"</string>
     <string name="phone_theme_takes_effect">"跟随手机系统自动切换；手动选择即时生效。"</string>
     <string name="phone_phone_theme_hint">"仅改变 App 的主题风格，车机主题请在车机中设置。"</string>
-    <string name="phone_current_theme_dark">"当前：液态玻璃深色"</string>
+    <string name="phone_current_theme_dark">"当前：深色"</string>
     <string name="phone_current_theme_light">"当前：浅色"</string>
     <string name="phone_dark_theme_palette">"深空背景 · 青色强调 · 玻璃卡片"</string>
     <string name="phone_light_theme_palette">"浅色背景 · 蓝色强调 · 玻璃卡片"</string>

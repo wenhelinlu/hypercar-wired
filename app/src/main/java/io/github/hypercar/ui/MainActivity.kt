@@ -110,9 +110,6 @@ import io.github.hypercar.ui.theme.ElectricCyan
 import io.github.hypercar.ui.theme.HyperCarBackground
 import io.github.hypercar.ui.theme.HyperCarTheme
 import io.github.hypercar.ui.theme.MintGreen
-import io.github.hypercar.ui.components.GlassLighting
-import io.github.hypercar.ui.components.LiquidGlassNavBar
-import io.github.hypercar.ui.components.LiquidGlassNavItem
 import io.github.hypercar.ui.components.LocalFloatingNavBarClearance
 import io.github.hypercar.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
@@ -365,9 +362,7 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
 
     UpdateDialogs()
 
-    val navItems = tabs.map { tab ->
-        LiquidGlassNavItem(label = stringResource(tab.title), icon = tab.icon)
-    }
+    val navItems = tabs.map { tab -> stringResource(tab.title) to tab.icon }
 
     Box(modifier = Modifier.fillMaxSize()) {
         HyperCarBackground()
@@ -381,14 +376,14 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         tonalElevation = 0.dp,
                     ) {
-                        navItems.forEachIndexed { index, item ->
+                        navItems.forEachIndexed { index, (label, icon) ->
                             NavigationBarItem(
                                 selected = tabIndex == index,
                                 onClick = { tabIndex = index },
-                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                icon = { Icon(icon, contentDescription = label) },
                                 label = {
                                     Text(
-                                        text = item.label,
+                                        text = label,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

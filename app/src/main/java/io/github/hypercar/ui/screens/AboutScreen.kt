@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -214,13 +215,20 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                         color = TextSecondary,
                     )
 
-                    is UpdateUiState.Failed -> Text(
-                        text = stringResource(R.string.phone_update_check_failed, s.message.localizedStatus()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = CoralError,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    is UpdateUiState.Failed -> androidx.compose.material3.Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.phone_update_check_failed, s.message.localizedStatus()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
 
                     UpdateUiState.Checking -> Text(
                         text = stringResource(R.string.phone_checking_for_updates),
@@ -237,14 +245,18 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-                CapsuleButton(
-                    text = if (checking) stringResource(R.string.phone_checking) else stringResource(R.string.phone_check_for_updates),
+                Spacer(modifier = Modifier.height(12.dp))
+                androidx.compose.material3.FilledTonalButton(
                     onClick = { UpdateCenter.check(context) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                     enabled = !checking,
-                    filled = false,
-                )
+                    shape = CircleShape,
+                ) {
+                    Text(
+                        text = if (checking) stringResource(R.string.phone_checking) else stringResource(R.string.phone_check_for_updates),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(8.dp + LocalFloatingNavBarClearance.current))

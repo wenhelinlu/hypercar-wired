@@ -174,18 +174,13 @@ private fun AutoConnectShortcut(autoConnectEnabled: Boolean, autoConnectToggleEn
         onCheckedChange = onToggleAutoConnect,
         enabled = autoConnectToggleEnabled,
         colors = IconButtonDefaults.iconToggleButtonColors(
-            containerColor = Color.Transparent,
-            contentColor = TextSecondary,
-            checkedContainerColor = Color.Transparent,
-            checkedContentColor = ElectricCyan,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
         modifier = Modifier
             .size(48.dp)
-            .liquidSurface(
-                24.dp,
-                if (autoConnectEnabled) ElectricCyan.copy(alpha = 0.14f) else StrokeGlass.copy(alpha = 0.35f),
-                if (autoConnectEnabled) ElectricCyan.copy(alpha = 0.56f) else StrokeGlass,
-            )
             .semantics { stateDescription = toggleState },
     ) {
         Icon(Icons.Rounded.Autorenew,

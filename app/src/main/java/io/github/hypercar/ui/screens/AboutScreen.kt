@@ -63,7 +63,7 @@ import io.github.hypercar.update.InstallState
 import io.github.hypercar.update.UpdateDownloadService
 import io.github.hypercar.ui.openUpdateBrowser
 
-internal const val SUPPORT_EMAIL = "fw867@dotmail.com"
+internal const val SUPPORT_EMAIL = "https://github.com/wenhelinlu/hypercar-wired/issues"
 
 /**
  * 「关于」页（独立 Tab，位于诊断之后）：版本信息、作者、仓库、以及更新检查。
@@ -143,19 +143,15 @@ fun AboutScreen(modifier: Modifier = Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel(text = stringResource(R.string.phone_about))
             GlassPanel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-                InfoRow(label = stringResource(R.string.phone_author), value = "fw867")
-                InfoRow(label = stringResource(R.string.phone_email), value = SUPPORT_EMAIL) {
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$SUPPORT_EMAIL")))
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        context.getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("Email", SUPPORT_EMAIL))
-                        Toast.makeText(context, R.string.phone_email_copied, Toast.LENGTH_SHORT).show()
-                    }
-                }
+                InfoRow(label = stringResource(R.string.phone_author), value = "wenhelinlu")
                 InfoRow(
                     label = stringResource(R.string.phone_source_repository),
-                    value = "github.com/fw867/hypercar",
+                    value = "github.com/wenhelinlu/hypercar-wired",
+                    onClick = { openUrl(context, "https://github.com/wenhelinlu/hypercar-wired") },
+                )
+                InfoRow(
+                    label = "上游项目",
+                    value = "fw867/hypercar",
                     onClick = { openUrl(context, "https://github.com/fw867/hypercar") },
                 )
                 InfoRow(label = stringResource(R.string.phone_update_source), value = "GitHub Releases")

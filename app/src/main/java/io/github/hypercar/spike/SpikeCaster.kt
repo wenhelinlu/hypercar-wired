@@ -40,6 +40,7 @@ class SpikeCaster(
     val encoderMode: VideoEncoderMode = VideoEncoderMode.PLATFORM,
     engineToken: Long = 0L,
     private val projectionTimestamps: Boolean = false,
+    private val onCodecError: ((MediaCodec.CodecException) -> Unit)? = null,
 ) {
 
     private val lock = Any()
@@ -56,6 +57,9 @@ class SpikeCaster(
     /** P2：双屏切源时暂停/恢复本编码器向 Rust 推帧（编码器本身继续跑，切换时只需 requestSyncFrame）。 */
     @Volatile
     private var pushing = true
+
+    @Volatile
+    private var lastBitrateBps = bitrate
 
     private val csdFromConfig = java.io.ByteArrayOutputStream()
     private val csdFromFormat = java.io.ByteArrayOutputStream()
@@ -144,6 +148,21 @@ class SpikeCaster(
         if (!running || !pushing || frameAdmission.binding !== expected) return@synchronized false
         requestSyncFrame()
         true
+    }
+
+    /** Dynamically adjust encoder video bitrate (bps) without restarting the Surface. */
+    fun setBitrate(bps: Int): Boolean {
+        val target = bps.coerceIn(1_000_000, 12_000_000)
+        synchronized(lock) {
+            if (!running || codec == null || target == lastBitrateBps) return false
+            val ok = runCatching {
+                codec?.setParameters(
+                    Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, target) },
+                )
+            }.isSuccess
+            if (ok) lastBitrateBps = target
+            return ok
+        }
     }
 
     /** 让编码器立即产出关键帧（切源后解码器需要 IDR + SPS/PPS 重新同步）。 */
@@ -438,6 +457,10 @@ class SpikeCaster(
         override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
             if (codec !== this@SpikeCaster.codec) return
             SpikeReport.add(tag, "编码器错误: ${e.diagnosticInfo}（recoverable=${e.isRecoverable}）")
+            if (e.isRecoverable) {
+                requestSyncFrame()
+            }
+            onCodecError?.invoke(e)
         }
     }
 

@@ -86,6 +86,33 @@ object WiredUsbController {
     @Volatile private var sysAudio: WiredSystemAudioClient? = null
     @Volatile private var uiCaster: SpikeCaster? = null
     @Volatile private var privateHome: CarHomePresentation? = null
+    @Volatile private var codecRecoveryAttempts = 0
+
+    internal fun computeAdaptiveBitrateBps(expandedApp: Boolean, navActive: Boolean, thermalStatus: Int): Int {
+        val base = when {
+            expandedApp && navActive -> 8_000_000
+            expandedApp || navActive -> 6_500_000
+            else -> 3_500_000
+        }
+        val cap = when {
+            thermalStatus >= 3 -> 2_500_000
+            thermalStatus == 2 -> 4_000_000
+            thermalStatus == 1 -> 5_500_000
+            else -> Int.MAX_VALUE
+        }
+        return minOf(base, cap)
+    }
+
+    /** Update wired UI encoder bitrate based on active scene & thermal status. */
+    fun updateAdaptiveBitrate(context: Context, expandedApp: Boolean, navActive: Boolean) {
+        val caster = uiCaster ?: return
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val thermal = pm?.currentThermalStatus ?: 0
+        val target = computeAdaptiveBitrateBps(expandedApp, navActive, thermal)
+        if (caster.setBitrate(target)) {
+            log("BITRATE: adjusted to ${target / 1000}kbps (expanded=$expandedApp nav=$navActive thermal=$thermal)")
+        }
+    }
 
     fun start(
         context: Context,
@@ -108,6 +135,7 @@ object WiredUsbController {
         }
         activeEnableAudio = enableAudio
         activeEnableTone = enableTone && enableAudio
+        codecRecoveryAttempts = 0
         _state.value = _state.value.copy(
             running = true,
             busy = false,
@@ -764,6 +792,18 @@ object WiredUsbController {
                         receiverRateLimited = true,
                         engineToken = engineToken,
                         projectionTimestamps = true,
+                        onCodecError = { err ->
+                            val attempt = ++codecRecoveryAttempts
+                            log("UI encoder error (attempt=$attempt recoverable=${err.isRecoverable}): ${err.diagnosticInfo}")
+                            if (!err.isRecoverable && attempt <= 3 && running.get()) {
+                                main.postDelayed({
+                                    if (running.get() && activeVideoMode == "ui") {
+                                        log("UI encoder self-heal: requesting sync frame / fallback check")
+                                        uiCaster?.requestSyncFrame()
+                                    }
+                                }, (attempt * 1000L).coerceAtMost(3000L))
+                            }
+                        },
                     )
                     val encInfo = caster.startEncoder()
                     val surface = caster.encoderSurface

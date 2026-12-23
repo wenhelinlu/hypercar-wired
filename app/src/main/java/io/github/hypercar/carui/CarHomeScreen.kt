@@ -86,10 +86,10 @@ private val White = Color(0xFFF7F7FC)
 private val Muted = Color(0xFFC2C4D4)
 private val CardShape = RoundedCornerShape(18.dp)
 private val ExpandedAppShape = RoundedCornerShape(12.dp)
-private val DockSideWidth = 82.dp
+private val DockSideWidth = 74.dp
 private val DockBottomHeight = 68.dp
-private val DockButtonSize = 56.dp
-private val DockIconSize = 46.dp
+private val DockButtonSize = 52.dp
+private val DockIconSize = 42.dp
 private val DockStatusIconWidth = 28.dp
 private val DockStatusIconHeight = 14.dp
 private val DockStatusLabelGap = 4.dp
@@ -350,6 +350,14 @@ private fun CarHomeContent(
       }
       Box(bounds(safe)) {
         val lightPhase = rememberCarLightPhase()
+        // Single shared navigation cue poll for the entire car display (MapCard + FloatingNavGuidancePill).
+        val navGuidance by produceState<NavigationCue?>(null) {
+            while (true) {
+                value = if (io.github.hypercar.session.HyperCarRepo.mapNavigationAllowed)
+                    AmapLinkNavigation.snapshot() ?: AmapNavigation.snapshot() else null
+                delay(500)
+            }
+        }
         val bottomDock = drivingArrangement.dockEdge == CarDockEdge.BOTTOM
         val dockOnRight = drivingArrangement.dockEdge == CarDockEdge.RIGHT
         val dockWidth = with(density) { safe.width.toDp() }
@@ -362,8 +370,8 @@ private fun CarHomeContent(
                 dockPosition
                     .carGlass(0.dp, CarGlass.Dock)
                     .drawWithCache {
-                        val lineColor = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
-                        val stroke = 0.75.dp.toPx()
+                        val lineColor = if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+                        val stroke = 1.dp.toPx()
                         onDrawWithContent {
                             drawContent()
                             if (bottomDock) {
@@ -524,6 +532,13 @@ private fun CarHomeContent(
             }
             // Reserve the dock edge inside the receiver's safe rectangle.
             val expandedPane = projection != null && !projectionInMusicCard && !apps && !settings && !about
+            LaunchedEffect(expandedPane, navGuidance?.state == 1) {
+                io.github.hypercar.wired.WiredUsbController.updateAdaptiveBitrate(
+                    context = context,
+                    expandedApp = expandedPane || destination == CarUiDestination.MAPS,
+                    navActive = navGuidance?.state == 1,
+                )
+            }
             val appMargin = if (expandedPane && projectingWeChat) 0.dp else 14.dp
             val dockInset = DockSideWidth + if (expandedPane && projectingWeChat) 0.dp else 12.dp
             Column(Modifier.fillMaxSize().absolutePadding(
@@ -532,7 +547,7 @@ private fun CarHomeContent(
                 bottom = if (bottomDock) DockBottomHeight else 0.dp)
                 .padding(vertical = if (expandedPane) 0.dp else cardVerticalInset)) {
                 if (destination == CarUiDestination.MAPS) {
-                    MapCard(Modifier.weight(1f).fillMaxWidth(), limits.blockMapApp)
+                    MapCard(Modifier.weight(1f).fillMaxWidth(), limits.blockMapApp, guidance = navGuidance)
                 } else if (destination == CarUiDestination.PHONE) {
                     ReceiverPhonePage(Modifier.weight(1f).fillMaxWidth(), dialer, limits.blockPhoneApp) { CarReceiverUi.showDestination(null) }
                 } else if (destination == CarUiDestination.MUSIC || destination == CarUiDestination.NOW_PLAYING) {
@@ -547,13 +562,6 @@ private fun CarHomeContent(
                         onSettings = { settings = true }, onAbout = { about = true },
                         onMapSelected = { apps = false }, onMediaSelected = { openMediaApp(it) })
                 } else if (expandedPane) {
-                    val expandedGuidance by produceState<NavigationCue?>(null) {
-                        while (true) {
-                            value = if (io.github.hypercar.session.HyperCarRepo.mapNavigationAllowed)
-                                AmapLinkNavigation.snapshot() ?: AmapNavigation.snapshot() else null
-                            delay(500)
-                        }
-                    }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         key(projection) {
                             ProjectedMediaPanel(
@@ -564,7 +572,7 @@ private fun CarHomeContent(
                                 else if (ownsMusicCard()) selectProjection(null)
                             }
                         }
-                        expandedGuidance?.takeIf { it.state == 1 }?.let { cue ->
+                        navGuidance?.takeIf { it.state == 1 }?.let { cue ->
                             FloatingNavGuidancePill(
                                 cue = cue,
                                 onOpenMap = { enterMap() },
@@ -574,7 +582,7 @@ private fun CarHomeContent(
                     }
                 } else {
                     HomeSplitRow(Modifier.weight(1f), safe.width, drivingArrangement.mapOnRight,
-                        map = { modifier, interactive -> MapCard(modifier, limits.blockMapApp, interactive) },
+                        map = { modifier, interactive -> MapCard(modifier, limits.blockMapApp, interactive, guidance = navGuidance) },
                         music = { modifier ->
                             MusicCard(music, musicCardApps, displayedPackage, musicLabel, musicIcon,
                                 modifier, musicPicker, ::openMusicPicker,
@@ -790,20 +798,18 @@ private fun DockButton(
 }
 
 @Composable
-private fun MapCard(modifier: Modifier, limited: Boolean, interactive: Boolean = true) {
+private fun MapCard(
+    modifier: Modifier,
+    limited: Boolean,
+    interactive: Boolean = true,
+    guidance: NavigationCue? = null,
+) {
     val receiver by CarReceiverUi.state.collectAsStateWithLifecycle()
     val status by MapPreview.status.collectAsStateWithLifecycle()
     val provider by MapPreview.projectedProvider.collectAsStateWithLifecycle()
     val cardRetry by MapPreview.cardRetry.collectAsStateWithLifecycle()
     val lockState by MapController.mapLockState.collectAsStateWithLifecycle()
     val pausedForLock = lockState != MapController.LockState.NORMAL
-    val guidance by produceState<NavigationCue?>(null) {
-        while (true) {
-            value = if (io.github.hypercar.session.HyperCarRepo.mapNavigationAllowed)
-                AmapLinkNavigation.snapshot() ?: AmapNavigation.snapshot() else null
-            delay(500)
-        }
-    }
     Box(
         modifier
             .graphicsLayer {

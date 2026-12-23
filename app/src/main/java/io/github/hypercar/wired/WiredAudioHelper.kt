@@ -47,6 +47,18 @@ object WiredAudioHelper {
         println("[audio-helper] listening on $sockPath")
 
         val capture = ShellPlaybackAudio()
+        // Pre-warm REMOTE_SUBMIX once before accept() so cold AudioFlinger/AudioPolicy setup
+        // doesn't sit on the user's first-playback critical path, then immediately stop to
+        // keep the phone speaker normal until a CarPlay client connects.
+        run {
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            val warmOwner = Binder()
+            val warmPfd = runCatching { capture.start(ctx, warmOwner, timedMedia = false) }.getOrNull()
+            val dt = android.os.SystemClock.elapsedRealtime() - t0
+            runCatching { warmPfd?.close() }
+            runCatching { capture.stop() }
+            println("[audio-helper] warmup REMOTE_SUBMIX ok=${warmPfd != null} in ${dt}ms status=${capture.status}")
+        }
         while (true) {
             val client = try {
                 server.accept()
@@ -54,6 +66,7 @@ object WiredAudioHelper {
                 println("[audio-helper] accept failed: ${e.message}")
                 break
             }
+            val acceptMs = android.os.SystemClock.elapsedRealtime()
             println("[audio-helper] client connected")
             shellBridge?.tryAttachAsync(ctx)
             val owner = Binder()
@@ -64,7 +77,8 @@ object WiredAudioHelper {
                 Thread.sleep(500L)
                 continue
             }
-            println("[audio-helper] capture active: ${capture.status}")
+            val startDoneMs = android.os.SystemClock.elapsedRealtime()
+            println("[audio-helper] capture active in ${startDoneMs - acceptMs}ms: ${capture.status}")
             var chunks = 0L
             try {
                 ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
@@ -75,7 +89,10 @@ object WiredAudioHelper {
                         if (n <= 0) break
                         out.write(buf, 0, n)
                         chunks++
-                        if (chunks == 1L || chunks % 250L == 0L) {
+                        if (chunks == 1L) {
+                            val firstChunkMs = android.os.SystemClock.elapsedRealtime() - startDoneMs
+                            println("[audio-helper] first chunk streamed (+${firstChunkMs}ms, ${n}B)")
+                        } else if (chunks % 250L == 0L) {
                             println("[audio-helper] streamed chunk #$chunks (${n}B) status=${capture.status}")
                         }
                     }

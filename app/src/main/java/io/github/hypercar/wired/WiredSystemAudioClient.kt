@@ -47,22 +47,27 @@ class WiredSystemAudioClient(
         val shortBuf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         var chunks = 0L
         var peak = 0
+        var loggedAudible = false
+        val loopStartMs = SystemClock.elapsedRealtime()
 
         while (running.get()) {
             val local = LocalSocket(LocalSocket.SOCKET_STREAM)
             try {
                 local.connect(LocalSocketAddress(socketPath, LocalSocketAddress.Namespace.FILESYSTEM))
                 socket = local
-                log("system audio connected to $socketPath")
+                val connectMs = SystemClock.elapsedRealtime() - loopStartMs
+                log("system audio connected to $socketPath (+${connectMs}ms)")
                 val input = local.inputStream
                 while (running.get()) {
                     readFully(input, raw)
                     shortBuf.clear()
                     shortBuf.get(shorts)
+                    var chunkPeak = 0
                     for (s in shorts) {
                         val a = abs(s.toInt())
-                        if (a > peak) peak = a
+                        if (a > chunkPeak) chunkPeak = a
                     }
+                    if (chunkPeak > peak) peak = chunkPeak
                     RustCoreBridge.nativePushAudioPcm(
                         shorts,
                         SAMPLE_RATE,
@@ -70,8 +75,12 @@ class WiredSystemAudioClient(
                         SystemClock.elapsedRealtimeNanos(),
                     )
                     chunks++
+                    if (!loggedAudible && chunkPeak > 50) {
+                        loggedAudible = true
+                        log("first audible sysaudio PCM chunk #$chunks peak=$chunkPeak (+${SystemClock.elapsedRealtime() - loopStartMs}ms)")
+                    }
                     if (chunks == 1L || chunks % 250L == 0L) {
-                        log("pushed sysaudio PCM48 chunk #$chunks peak=$peak")
+                        log("pushed sysaudio PCM48 chunk #$chunks peak=$peak (+${SystemClock.elapsedRealtime() - loopStartMs}ms)")
                         peak = 0
                     }
                 }

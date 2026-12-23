@@ -371,33 +371,34 @@ internal class MapHomeOverlay(
                 canvas.save()
                 canvas.translate(0f, (bounds.y - first.y).toFloat())
                 val size = bounds.width.toFloat()
-                paint.color = 0xCF171B24.toInt()
-                canvas.drawRoundRect(0f, 0f, size, size, size * .25f, size * .25f, paint)
-                if (focused == control) {
-                    paint.style = Paint.Style.STROKE
-                    paint.color = Color.WHITE
-                    paint.strokeWidth = 4f
-                    canvas.drawRoundRect(3f, 3f, size - 3f, size - 3f, size * .23f, size * .23f, paint)
-                    paint.style = Paint.Style.FILL
-                }
-                paint.color = Color.WHITE
+                val pad = size * 0.12f
+                val inner = size - pad * 2f
+                paint.color = 0x9E1C1C1E.toInt()
+                canvas.drawRoundRect(pad, pad, size - pad, size - pad, inner * .28f, inner * .28f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.color = if (focused == control) Color.WHITE else 0x38FFFFFF
+                paint.strokeWidth = if (focused == control) 3f else 1.2f
+                canvas.drawRoundRect(pad, pad, size - pad, size - pad, inner * .28f, inner * .28f, paint)
+                paint.style = Paint.Style.FILL
+                paint.color = 0xE6FFFFFF.toInt()
                 if (control == MapControl.RESET) {
                     paint.textAlign = Paint.Align.CENTER
-                    paint.textSize = size * .28f
+                    paint.textSize = inner * .26f
                     val firstLine = context.getString(R.string.car_reset_top)
                     val secondLine = context.getString(R.string.car_reset_bottom)
                     val textWidth = maxOf(paint.measureText(firstLine), paint.measureText(secondLine))
-                    if (textWidth > size * .88f) paint.textSize *= size * .88f / textWidth
+                    if (textWidth > inner * .82f) paint.textSize *= inner * .82f / textWidth
                     val middle = size * .5f - (paint.ascent() + paint.descent()) / 2
-                    canvas.drawText(firstLine, size * .5f, middle - size * .16f, paint)
-                    canvas.drawText(secondLine, size * .5f, middle + size * .16f, paint)
+                    canvas.drawText(firstLine, size * .5f, middle - inner * .16f, paint)
+                    canvas.drawText(secondLine, size * .5f, middle + inner * .16f, paint)
                 } else {
-                    canvas.scale(size, size)
+                    canvas.translate(pad, pad)
+                    canvas.scale(inner, inner)
                     val house = Path().apply {
-                        moveTo(.18f, .47f); lineTo(.5f, .19f); lineTo(.82f, .47f)
-                        lineTo(.76f, .47f); lineTo(.76f, .79f); lineTo(.55f, .79f)
-                        lineTo(.55f, .59f); lineTo(.45f, .59f); lineTo(.45f, .79f)
-                        lineTo(.24f, .79f); lineTo(.24f, .47f); close()
+                        moveTo(.24f, .48f); lineTo(.5f, .24f); lineTo(.76f, .48f)
+                        lineTo(.71f, .48f); lineTo(.71f, .74f); lineTo(.55f, .74f)
+                        lineTo(.55f, .57f); lineTo(.45f, .57f); lineTo(.45f, .74f)
+                        lineTo(.29f, .74f); lineTo(.29f, .48f); close()
                     }
                     canvas.drawPath(house, paint)
                 }

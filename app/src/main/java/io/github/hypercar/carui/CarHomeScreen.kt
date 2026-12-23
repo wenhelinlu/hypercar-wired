@@ -606,14 +606,16 @@ private fun CarDockStatus(horizontal: Boolean) {
     LaunchedEffect(Unit) {
         while (true) {
             val grant = ShizukuTools.currentGrant
-            val sample = if (grant == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val useRoot = grant == null && io.github.hypercar.wired.WiredRootShell.isReady
+            val sample = if (grant == null && !useRoot) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val result = runCatching {
                     ShizukuTools.exec(
                         "dumpsys telephony.registry | grep -m 4 -E 'mSignalStrength|mNetworkType'", 4_000)
                 }.getOrNull()
                 parseDockSignal(result?.out.orEmpty())
             }
-            signal = sample?.takeIf { grant === ShizukuTools.currentGrant } ?: DockSignal.Unavailable
+            val valid = if (useRoot) io.github.hypercar.wired.WiredRootShell.isReady else grant === ShizukuTools.currentGrant
+            signal = sample?.takeIf { valid } ?: DockSignal.Unavailable
             delay(15_000)
         }
     }
@@ -731,22 +733,15 @@ private fun DockButton(
     onClick: () -> Unit,
 ) {
     DockAction(onClick = onClick) { press ->
-        val visual = press.size(DockIconSize).carGlassFrame(13.5.dp, gloss = true)
         if (bitmap != null) {
             Image(bitmap.asImageBitmap(), label,
-                modifier = visual.border(
-                    width = 0.5.dp,
-                    color = Color.White.copy(alpha = if (CarDark) 0.22f else 0.40f),
-                    shape = RoundedCornerShape(13.5.dp),
-                ),
-                contentScale = ContentScale.Crop)
+                modifier = press.size(DockIconSize),
+                contentScale = ContentScale.Fit)
         } else {
             Box(
-                modifier = visual.background(color).border(
-                    width = 0.5.dp,
-                    color = Color.White.copy(alpha = 0.24f),
-                    shape = RoundedCornerShape(13.5.dp),
-                ),
+                modifier = press.size(DockIconSize)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(color),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, label, tint = White, modifier = Modifier.size(25.dp))

@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -545,6 +547,13 @@ private fun CarHomeContent(
                         onSettings = { settings = true }, onAbout = { about = true },
                         onMapSelected = { apps = false }, onMediaSelected = { openMediaApp(it) })
                 } else if (expandedPane) {
+                    val expandedGuidance by produceState<NavigationCue?>(null) {
+                        while (true) {
+                            value = if (io.github.hypercar.session.HyperCarRepo.mapNavigationAllowed)
+                                AmapLinkNavigation.snapshot() ?: AmapNavigation.snapshot() else null
+                            delay(500)
+                        }
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         key(projection) {
                             ProjectedMediaPanel(
@@ -554,6 +563,13 @@ private fun CarHomeContent(
                                 if (projection.isMusicPlayer) closeMusicCard()
                                 else if (ownsMusicCard()) selectProjection(null)
                             }
+                        }
+                        expandedGuidance?.takeIf { it.state == 1 }?.let { cue ->
+                            FloatingNavGuidancePill(
+                                cue = cue,
+                                onOpenMap = { enterMap() },
+                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
+                            )
                         }
                     }
                 } else {
@@ -826,6 +842,80 @@ private fun MapCard(modifier: Modifier, limited: Boolean, interactive: Boolean =
                     }
                 }
             }
+        }
+    }
+}
+
+/** Compact floating CarPlay-style turn-by-turn pill shown over fullscreen apps while navigating. */
+@Composable
+private fun FloatingNavGuidancePill(
+    cue: NavigationCue,
+    onOpenMap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (cue.state != 1) return
+
+    val resources = carStringResources()
+    val arrow = when (cue.maneuver) {
+        1 -> "↰"
+        2 -> "↱"
+        3 -> "↑"
+        4 -> "↶"
+        13, 49 -> "↖"
+        14, 50 -> "↗"
+        47 -> "↙"
+        48 -> "↘"
+        else -> "↑"
+    }
+    val road = cue.withDisplayInstruction(StatusStrings(resources::getString))
+        .instruction.ifBlank { cue.nextRoad }
+    val distance = cue.distanceMeters?.let { formatMapDistance(it) }.orEmpty()
+
+    Row(
+        modifier = modifier
+            .widthIn(max = 320.dp)
+            .clip(RoundedCornerShape(100.dp))
+            .background(Color(0xE61C1C1E))
+            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(100.dp))
+            .clickable(onClick = onOpenMap)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF30D158).copy(alpha = 0.20f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = arrow,
+                color = Color(0xFF30D158),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 16.sp,
+            )
+        }
+        if (distance.isNotEmpty()) {
+            Text(
+                text = distance,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+        if (road.isNotBlank()) {
+            Text(
+                text = road,
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
     }
 }

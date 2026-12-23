@@ -238,18 +238,17 @@ internal fun Modifier.carGlass(radius: Dp, style: CarGlass): Modifier {
         CarGlass.Popup -> if (dark) Color(0xF51C1C1E) else Color(0xF5FFFFFF)
     }
     val rim = when {
-        style == CarGlass.Selected -> CarAccent.copy(alpha = 0.65f)
-        dark -> Color.White.copy(alpha = 0.10f)
-        else -> Color.Black.copy(alpha = 0.08f)
+        style == CarGlass.Selected -> CarAccent.copy(alpha = 0.55f)
+        style == CarGlass.Dock -> Color.Transparent
+        dark -> Color.White.copy(alpha = 0.06f)
+        else -> Color.Black.copy(alpha = 0.05f)
     }
-    return clip(shape).background(tint, shape).border(0.6.dp, rim, shape)
+    return clip(shape).background(tint, shape).then(
+        if (rim == Color.Transparent) Modifier else Modifier.border(0.5.dp, rim, shape),
+    )
 }
 
 /** Outline only. Keep live map pixels and application icons crisp and true to color. */
 @Composable
-internal fun Modifier.carGlassFrame(radius: Dp, gloss: Boolean = false): Modifier {
-    val shape = RoundedCornerShape(radius)
-    val dark = CarDark
-    val edge = if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.09f)
-    return clip(shape).border(0.6.dp, edge, shape)
-}
+internal fun Modifier.carGlassFrame(radius: Dp, gloss: Boolean = false): Modifier =
+    clip(RoundedCornerShape(radius))

@@ -767,12 +767,11 @@ private fun MapCard(modifier: Modifier, limited: Boolean, interactive: Boolean =
     }
     Box(
         modifier
-            .carGlassFrame(18.dp)
-            .border(
-                width = 0.85.dp,
-                color = Color.White.copy(alpha = if (CarDark) 0.14f else 0.46f),
-                shape = CardShape,
-            )
+            .graphicsLayer {
+                shadowElevation = 8f
+                shape = CardShape
+                clip = true
+            }
             .background(Color(0xFF162030)),
     ) {
         // Keep the SurfaceTexture attached so a new map frame can be observed after unlock.
@@ -999,16 +998,18 @@ private fun MusicCard(
     val showLyrics = expanded && music.available && !limits.musicLists && !projecting
     val cover = music.albumArt?.takeUnless { it.isRecycled }
     val frame = when {
-        projecting || cover != null -> modifier.clip(CardShape).border(
-            width = 0.85.dp,
-            color = Color.White.copy(alpha = if (themeDark) 0.16f else 0.45f),
-            shape = CardShape,
-        )
-        else -> modifier.carGlass(18.dp, CarGlass.Page).border(
-            width = 0.85.dp,
-            color = Color.White.copy(alpha = if (themeDark) 0.14f else 0.46f),
-            shape = CardShape,
-        )
+        projecting || cover != null -> modifier.graphicsLayer {
+            shadowElevation = 8f
+            shape = CardShape
+            clip = true
+        }
+        else -> modifier
+            .graphicsLayer {
+                shadowElevation = 8f
+                shape = CardShape
+                clip = true
+            }
+            .background(if (themeDark) Color(0xEB1C1C1E) else Color(0xF2FFFFFF), CardShape)
     }
     Box(frame) {
       if (projectedApp != null && projection != null) {

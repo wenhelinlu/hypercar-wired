@@ -397,6 +397,12 @@ private fun CarHomeContent(
                                 musicPicker = false
                                 CarReceiverUi.showDestination(CarUiDestination.NOW_PLAYING)
                             }
+                            safe.width < 960 -> {
+                                // On compact 800x456 displays, keep the clean CarPlay-style native
+                                // Now Playing card in the right pane instead of cramming a phone app UI.
+                                selectProjection(null)
+                                musicPicker = false
+                            }
                             music.packageName.isNotBlank() && displayedApp != null -> openMediaApp(displayedApp, inMusicCard = true)
                             music.packageName.isNotBlank() -> {
                                 selectProjection(null)

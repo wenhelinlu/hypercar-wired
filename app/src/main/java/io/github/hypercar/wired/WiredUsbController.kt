@@ -729,7 +729,9 @@ object WiredUsbController {
                     testTone = tone
                     tone.start()
                 }
-            } else if (sysAudio == null) {
+            } else if (activeVideoMode != "carwith" && sysAudio == null) {
+                // CarWith already streams its own CarLife audio into rust-core; running
+                // REMOTE_SUBMIX simultaneously causes double/distorted audio on Douyin/Youku.
                 val client = WiredSystemAudioClient(log = ::log)
                 sysAudio = client
                 client.start()

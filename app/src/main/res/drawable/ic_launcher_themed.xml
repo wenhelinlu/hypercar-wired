@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome CarPlay glyph for Android 13+ Material You themed launcher icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M71.5,39.5 C67.2,33.7 60.4,30 52.8,30 C39.7,30 29,40.7 29,54 C29,67.3 39.7,78 52.8,78 C60.4,78 67.2,74.3 71.5,68.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.2" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M48.5,43.2 C48.5,40.9 51.0,39.5 53.0,40.7 L71.2,51.5 C73.1,52.6 73.1,55.4 71.2,56.5 L53.0,67.3 C51.0,68.5 48.5,67.1 48.5,64.8 Z" />
+</vector>

@@ -98,7 +98,7 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                 Image(
                     painter = painterResource(R.drawable.ic_launcher_glyph),
                     contentDescription = stringResource(R.string.phone_hypercar_logo),
-                    modifier = Modifier.fillMaxSize().scale(1.55f),
+                    modifier = Modifier.fillMaxSize().scale(1.05f),
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))

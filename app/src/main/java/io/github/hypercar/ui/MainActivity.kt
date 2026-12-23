@@ -371,97 +371,96 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
 
     Box(modifier = Modifier.fillMaxSize()) {
         HyperCarBackground()
-        GlassLighting {
-            CompositionLocalProvider(LocalFloatingNavBarClearance provides 0.dp) {
-                Scaffold(
-                    containerColor = Color.Transparent,
-                    contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                    topBar = { StatusStrip(link = currentLink) },
-                    bottomBar = {
-                        NavigationBar(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            navItems.forEachIndexed { index, item ->
-                                NavigationBarItem(
-                                    selected = tabIndex == index,
-                                    onClick = { tabIndex = index },
-                                    icon = { Icon(item.icon, contentDescription = item.label) },
-                                    label = {
-                                        Text(
-                                            text = item.label,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    },
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding),
+        CompositionLocalProvider(LocalFloatingNavBarClearance provides 0.dp) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                topBar = { StatusStrip(link = currentLink) },
+                bottomBar = {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp,
                     ) {
-                        Crossfade(
-                            targetState = current,
-                            animationSpec = tween(250),
-                            label = "tab-crossfade",
-                        ) { tab ->
-                            when (tab) {
-                                AppTab.Home -> if (showingBrowser) {
-                                    io.github.hypercar.webcast.BrowserHome(browser)
-                                } else if (showingYadea) {
-                                    io.github.hypercar.ui.screens.YadeaHomeScreen(startup, yadea)
-                                } else HomeScreen(
-                                    startup = startup,
-                                    onRefreshSetup = { permVersion++ },
-                                    snapshot = snapshot,
-                                    onStart = onStart,
-                                    onMakeDiscoverable = discoveryOffer?.takeIf { it.attempt == visibleConnectionAttempt }
-                                        ?.let { offer -> { offer.choose(systemPrompt) } },
-                                    onStop = { HyperCarRepo.disconnect(visibleConnectionAttempt) },
-                                    onToggleAutoConnect = { HyperCarRepo.setAutoConnect(context, it) },
-                                    onRequestDegradedPermission = {
-                                        permissionLauncher.launch(HyperCarRepo.degradedPermissionsToRequest())
-                                    },
-                                    permissions = permissions,
-                                    locationServiceOn = locationServiceOn,
-                                    onRequestPermission = { requestGroup(it) },
-                                    onRequestAllPermissions = {
-                                        val all = AppPermissions.missingForPermissionSetup(context, startup.source == "car_ui")
-                                        if (all.isNotEmpty()) permissionLauncher.launch(all)
-                                    },
-                                    onOpenOverlay = { AppPermissions.openOverlaySettings(context) },
-                                    onBatteryOptimization = {
-                                        AppPermissions.requestIgnoreBatteryOptimizations(context)
-                                    },
-                                    onAutostart = {
-                                        if (!AppPermissions.openAutostartSettings(context)) {
-                                            AppPermissions.openAppDetails(context)
-                                        }
-                                    },
-                                    onOpenShizukuSettings = { tabIndex = AppTab.Settings.ordinal },
-                                )
+                        navItems.forEachIndexed { index, item ->
+                            NavigationBarItem(
+                                selected = tabIndex == index,
+                                onClick = { tabIndex = index },
+                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                label = {
+                                    Text(
+                                        text = item.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    Crossfade(
+                        targetState = current,
+                        animationSpec = tween(250),
+                        label = "tab-crossfade",
+                    ) { tab ->
+                        when (tab) {
+                            AppTab.Home -> if (showingBrowser) {
+                                io.github.hypercar.webcast.BrowserHome(browser)
+                            } else if (showingYadea) {
+                                io.github.hypercar.ui.screens.YadeaHomeScreen(startup, yadea)
+                            } else HomeScreen(
+                                startup = startup,
+                                onRefreshSetup = { permVersion++ },
+                                snapshot = snapshot,
+                                onStart = onStart,
+                                onMakeDiscoverable = discoveryOffer?.takeIf { it.attempt == visibleConnectionAttempt }
+                                    ?.let { offer -> { offer.choose(systemPrompt) } },
+                                onStop = { HyperCarRepo.disconnect(visibleConnectionAttempt) },
+                                onToggleAutoConnect = { HyperCarRepo.setAutoConnect(context, it) },
+                                onRequestDegradedPermission = {
+                                    permissionLauncher.launch(HyperCarRepo.degradedPermissionsToRequest())
+                                },
+                                permissions = permissions,
+                                locationServiceOn = locationServiceOn,
+                                onRequestPermission = { requestGroup(it) },
+                                onRequestAllPermissions = {
+                                    val all = AppPermissions.missingForPermissionSetup(context, startup.source == "car_ui")
+                                    if (all.isNotEmpty()) permissionLauncher.launch(all)
+                                },
+                                onOpenOverlay = { AppPermissions.openOverlaySettings(context) },
+                                onBatteryOptimization = {
+                                    AppPermissions.requestIgnoreBatteryOptimizations(context)
+                                },
+                                onAutostart = {
+                                    if (!AppPermissions.openAutostartSettings(context)) {
+                                        AppPermissions.openAppDetails(context)
+                                    }
+                                },
+                                onOpenShizukuSettings = { tabIndex = AppTab.Settings.ordinal },
+                            )
 
-                                AppTab.Settings -> SettingsScreen(
-                                    startup = startup,
-                                    onRefreshSetup = { permVersion++ },
-                                    linkConnected = projectionBusy,
-                                )
+                            AppTab.Settings -> SettingsScreen(
+                                startup = startup,
+                                onRefreshSetup = { permVersion++ },
+                                linkConnected = projectionBusy,
+                            )
 
-                                AppTab.Diagnostics -> DiagnosticsScreen(
-                                    logs = snapshot.recentLogs,
-                                    lastLogId = snapshot.lastLogId,
-                                    recording = snapshot.logRecording,
-                                    lastExportPath = snapshot.lastExportPath,
-                                    onToggleRecording = { HyperCarRepo.setLogRecording(it) },
-                                    onClearLogs = { HyperCarRepo.clearLogs() },
-                                    onExport = { HyperCarRepo.exportLogs() },
-                                )
+                            AppTab.Diagnostics -> DiagnosticsScreen(
+                                logs = snapshot.recentLogs,
+                                lastLogId = snapshot.lastLogId,
+                                recording = snapshot.logRecording,
+                                lastExportPath = snapshot.lastExportPath,
+                                onToggleRecording = { HyperCarRepo.setLogRecording(it) },
+                                onClearLogs = { HyperCarRepo.clearLogs() },
+                                onExport = { HyperCarRepo.exportLogs() },
+                            )
 
-                                AppTab.About -> AboutScreen()
-                            }
+                            AppTab.About -> AboutScreen()
                         }
                     }
                 }
@@ -495,38 +494,43 @@ private fun StatusStrip(link: LinkState, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(DeepSpace.copy(alpha = 0.24f))
+            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .background(dotColor, CircleShape),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = "HyperCar",
-            style = MaterialTheme.typography.titleSmall.copy(
-                letterSpacing = 2.sp,
-                fontFamily = FontFamily.Monospace,
-            ),
-            color = TextPrimary,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(2f),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = carAbbreviation,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
         )
+        Spacer(modifier = Modifier.width(8.dp))
+        androidx.compose.material3.Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .background(dotColor, CircleShape),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = carAbbreviation,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

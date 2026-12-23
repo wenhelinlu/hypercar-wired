@@ -1,7 +1,12 @@
 package io.github.hypercar.ui.components
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.hypercar.wired.WiredRootShell
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,8 +80,10 @@ fun StatGrid(
             AudioChip(snapshot.audio, snapshot.pipeline, Modifier.weight(1f))
         }
         Spacer(modifier = Modifier.height(10.dp))
+        val rootReady = WiredRootShell.readyState.collectAsStateWithLifecycle().value
         ShizukuChip(
-            ready = snapshot.shizukuReady,
+            ready = snapshot.shizukuReady || rootReady,
+            rootMode = rootReady,
             onClick = onOpenShizuku,
             degradedHint = degradedHint,
             modifier = Modifier.fillMaxWidth(),
@@ -96,12 +103,14 @@ private fun StatChip(
     onClick: (() -> Unit)? = null,
     valueStyle: TextStyle = MonoMetric,
 ) {
+    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = modifier
             .heightIn(min = 52.dp)
-            .liquidSurface(16.dp, SurfaceInset.copy(alpha = 0.58f), accent.copy(alpha = 0.24f))
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {
@@ -190,15 +199,16 @@ private fun AudioChip(audio: AudioStats, pipeline: PipelineDiagnostics, modifier
 @Composable
 private fun ShizukuChip(
     ready: Boolean,
+    rootMode: Boolean = false,
     onClick: (() -> Unit)? = null,
     degradedHint: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    // Source-specific setup: self UI requires Shizuku; CarWith may use system Wi-Fi authorization.
-    // 未就绪时可点进设置页授权（此前只有只读文案，用户找不到入口）。
+    // Source-specific setup: Root mode replaces Shizuku transparently.
     StatChip(
-        label = "Shizuku",
+        label = if (rootMode) "特权模式" else "Shizuku",
         value = when {
+            rootMode -> "Root 已就绪（免 Shizuku）"
             ready -> stringResource(R.string.phone_shizuku_enhanced_mode)
             !degradedHint.isNullOrBlank() -> degradedHint
             else -> stringResource(R.string.phone_off_tap_to_set_up)
@@ -206,6 +216,7 @@ private fun ShizukuChip(
         accent = if (ready) MintGreen else TextSecondary,
         leadingIcon = Icons.Rounded.Security,
         onClick = if (ready) null else onClick,
+        modifier = modifier,
     )
 }
 

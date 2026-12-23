@@ -28,8 +28,7 @@ internal fun <T> AdaptiveChoiceGroup(
     // Size the row for the tallest label, including its padding and selection icon.
     val palette = LocalAppPalette.current
     SingleChoiceSegmentedButtonRow(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min)
-            .liquidSurface(100.dp, palette.inset.copy(alpha = 0.42f), palette.outline),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
     ) {
         options.forEachIndexed { index, (value, label) ->
             SegmentedButton(
@@ -38,11 +37,11 @@ internal fun <T> AdaptiveChoiceGroup(
                 enabled = enabled(value),
                 modifier = Modifier.fillMaxHeight(),
                 colors = SegmentedButtonDefaults.colors(
-                    activeContainerColor = palette.accent.copy(alpha = 0.16f),
-                    activeContentColor = palette.accent,
-                    activeBorderColor = palette.accent.copy(alpha = 0.48f),
+                    activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    activeBorderColor = MaterialTheme.colorScheme.outlineVariant,
                     inactiveContainerColor = Color.Transparent,
-                    inactiveBorderColor = palette.outline,
+                    inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
                 shape = SegmentedButtonDefaults.itemShape(index, options.size),
                 label = { Text(label, style = labelStyle, textAlign = TextAlign.Center) },

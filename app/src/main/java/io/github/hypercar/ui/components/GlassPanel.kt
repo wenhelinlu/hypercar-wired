@@ -52,12 +52,18 @@ fun Modifier.glassPanel(
 ): Modifier {
     val glass = LocalGlass.current
     val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    val borderColor = if (glow) glowColor.copy(alpha = 0.45f) else glass.strokeColor
-    val borderWidth = if (glow) 1.dp else glass.strokeWidth
+    val showBorder = glow || (glass.strokeWidth > 0.dp && glass.strokeColor.alpha > 0f)
+    val borderMod = if (showBorder) {
+        val borderColor = if (glow) glowColor.copy(alpha = 0.45f) else glass.strokeColor
+        val borderWidth = if (glow) 1.dp else glass.strokeWidth
+        Modifier.border(BorderStroke(borderWidth, borderColor), shape)
+    } else {
+        Modifier
+    }
     return this
         .clip(shape)
         .background(glass.panelTint, shape)
-        .border(BorderStroke(borderWidth, borderColor), shape)
+        .then(borderMod)
 }
 
 /** 玻璃拟态卡片：半透背景 + 1px 描边 + 圆角 20dp + 可选辉光，内容统一 20dp 内边距。 */

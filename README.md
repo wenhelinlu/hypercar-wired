@@ -1,16 +1,79 @@
-# HyperCar
+# HyperCar Wired (`hypercar-wired`)
 
-**简体中文** · [English](README.en.md)
+> 基于 [fw867/hypercar](https://github.com/fw867/hypercar)（GPL-3.0）的 **有线 USB CarPlay** Fork 分支，面向已 Root 的 Android 手机与原厂有线 CarPlay 车机。
 
-HyperCar 让 Android 手机连接无线 CarPlay 车机或雅迪仪表。你可以使用自绘车机界面，也可以投出手机自带的车联界面，包括小米 CarWith、OPPO / 真我 Car+ 和系统 CarLife+。
+**简体中文** · [English (Upstream)](README.en.md) · [反馈问题](https://github.com/wenhelinlu/hypercar-wired/issues) · [配套内核/守护进程仓库](https://github.com/wenhelinlu/carplay-usb-bridge) · [使用与开发文档](docs/README.md)
 
-[官网](https://hypercar.cc/) · [下载 APK](https://github.com/fw867/hypercar/releases/latest) · [Wiki 使用指南](https://github.com/fw867/hypercar/wiki) · [使用与开发文档](docs/README.md) · [验证范围](docs/VALIDATION.md) · [反馈问题](https://github.com/fw867/hypercar/issues)
+当前版本：**`v0.2.0.2`**（`versionCode=10807`） · 实测平台：**Redmi K90 Pro Max (`myron` / Android 17 / KernelSU)** + **2016 标致 308（Continental RCC `800×455@60`）**
 
 ![HyperCar 自绘车机首页，左侧为应用栏，中间为地图，右侧为音乐播放卡片](docs/images/carui-home-redacted.png)
 
-自绘车机首页（v0.1.0.699） · 地图已替换为示意图 · [更多界面示例](#界面示例)
+## 本 Fork 核心特性
 
-在「关于」页或启动更新提示中，可选「后台下载」或「浏览器下载」。后台下载时可以退出页面，在通知栏或「关于」页查看进度、取消下载。下载任务运行期间，断网后会持续自动重试，间隔逐步延长至 60 秒。服务器支持且能确认文件一致时从断点继续，否则重新下载。安装包校验通过后需手动确认安装，建议先断开投屏。
+### 1. 有线 USB CarPlay 直连
+- 配合 [`carplay-usb-bridge`](https://github.com/wenhelinlu/carplay-usb-bridge)（`carplay_gadget.ko` + `carplay-usbd` + `m4-*.sh` / KernelSU 模块），通过 USB-A→C 线直连原厂有线 CarPlay 车机，无需无线盒子。
+- 手机首页置顶 **「有线 CarPlay」一键控制卡**：
+  - 一键调用 Root 脚本安全启停（自动卸载 `carplay_gadget` 后再切 USB 角色，降低 `dwc3` 异常重启风险）
+  - 三种模式切换：**真实界面**（自绘 CarPlay） / **CarWith**（小米车联） / **测试卡**
+  - 三种音频输出：**手机音频** / **提示音** / **静音**
+  - 单行固定高度实时状态与日志预览（防止页面抖动）
+- **标致 308（`peugeot_rcc`）实车已验证**：
+  - `MODE=ui` 与 `MODE=carwith` 均可正常出画与触控
+  - 方向盘上一曲 / 下一曲 / 播放 / 暂停有效，静音 → 解除静音音频可正常恢复
+  - `carwith` 模式自动跳过重复的 `REMOTE_SUBMIX` 采集，避免视频双音/爆音
+  - NCM IPv6 邻居发现自动触发 `ping6 -c 1 -W 1 ff02::1%usb0`（临时绕过策略路由 `pref 10500`）
+  - 连接后自动发送 `requestHostUi()`（尝试跳过车机灰屏占位）并隔离虚拟副屏启动标志
+
+### 2. 免 Shizuku 全量 Root 特权模式
+- 应用启动时通过 `WiredAudioHelper`（`uid=0`）自动附着 `WiredRootShell`（基于 `IActivityManager.getContentProviderExternal` + `pidfile` 防重）。
+- 虚拟副屏创建、触摸注入、系统音频采集、应用启动、移动网络信号读取全部透明走 Root，**无需安装/启动 Shizuku**（仍保留 Shizuku 回退路径）。
+
+### 3. Material 3 + Monet 手机端界面 & CarPlay 图标
+- **手机端全面迁移至 Material 3**：
+  - 支持 Android 12+ **Monet 动态壁纸取色**（设置页「主题与外观」提供「跟随壁纸取色（Monet）」开关，默认开启）
+  - 原生 MD3 `NavigationBar`、`FilterChip`、tonal 卡片、`Button` / `FilledTonalButton`、`Switch`、`errorContainer` 错误横幅
+  - **车机自绘 UI 保持独立 CarPlay 视觉**，不受手机壁纸取色影响
+- **全新翠绿 CarPlay 矢量自适应图标**：纯 Vector Drawable 实现，支持 Android 13+ Material You 单色主题图标与 `24dp` 通知小图标。
+
+### 4. 自绘车机 UI 精修
+- 贴边曜石黑 Dock（`#0C0C0E` + 极细内分割线）、无框阴影卡片、紧凑 `800×455` 布局适配
+- 全屏高德地图一体化竖向胶囊控件（复位 + 返回主页）
+- 60fps / 8Mbps / `1.0×` 渲染清晰度提升，修复 Root 模式下 5G 信号显示
+
+## 快速使用（有线模式）
+
+1. 在已 Root（KernelSU / Magisk）手机上安装配套 [`carplay-usb-bridge`](https://github.com/wenhelinlu/carplay-usb-bridge) KernelSU 模块（或将 `carplay_gadget.ko`、`carplay-usbd`、`m4-*.sh`、`m2-restore.sh` 部署到 `/data/local/tmp/`）。
+2. 安装本仓库 CI 构建的 Debug APK 并授予 Root 权限。
+3. 打开 HyperCar，点击首页 **「一键启动有线 CarPlay」**，再插入手机端 Type-C 数据线。
+4. **安全断开**：拔线前请先点击 **「安全停止有线 CarPlay」**（确保 `rmmod carplay_gadget` 先于 `role=none` 执行）。
+
+> **安全红线**：请勿强行写 `power_role=source`；卸载务必按先 `rmmod carplay_gadget` 后 `role=none` 顺序；如需保留本 Fork 改动，请勿覆盖安装上游 `0.1.0.713`。
+
+## 版本号规则
+
+遵循 `app/build.gradle.kts` 校验的四段式 `<major>.<minor>.<patch>.<build>`（见 [`version.properties`](version.properties)）：
+- **`0.2.x.x`**：标识本有线 + MD3/Monet Fork 分支，区别于上游 `0.1.0.x`
+- 每轮新构建/安装批次递增 `<build>`，同时 `versionCode` +1
+
+## 构建与 CI
+
+- GitHub Actions 工作流：**Build Wired USB Debug APK**（无需签名密钥，产物 `hypercar-wired-debug-apk`）
+- 本地构建依赖：JDK 17、Android SDK 35、NDK r27c、Rust 和 `cargo-ndk`
+
+```powershell
+pwsh -File tools\build-local.ps1
+
+# 仅修改 Kotlin / 资源且已有原生库时
+pwsh -File tools\build-local.ps1 -SkipRust
+```
+
+---
+
+## 上游说明与基础功能（来源：[`fw867/hypercar`](https://github.com/fw867/hypercar)）
+
+HyperCar 原项目支持 Android 手机连接无线 CarPlay 车机或雅迪仪表，使用自绘车机界面或手机自带车联界面（小米 CarWith、OPPO / 真我 Car+、系统 CarLife+）。
+
+[原项目官网](https://hypercar.cc/) · [原项目 Wiki](https://github.com/fw867/hypercar/wiki) · [验证范围](docs/VALIDATION.md)
 
 [选择画面来源](#手机要求与画面来源) · [首次连接 CarPlay](#首次连接-carplay) · [雅迪仪表投屏](#雅迪仪表投屏) · [仪表地图与 HUD](#仪表地图与-hud) · [通话与语音](#通话与语音)
 
@@ -116,8 +179,8 @@ P2P 组网、手机预览触控、车辆蓝牙音频和息屏续连仍需按仪�
 | **我的车机** | CarPlay 自动连接、车机档案和目标设备。车机档案中的「电动车」分类包含雅迪仪表 |
 | **画面与声音** | 画面来源、仪表地图、显示参数、音频格式、通话、来电铃声和画面资源联动 |
 | **自定义投屏应用** | 选择自绘车机界面「更多应用」可打开的手机应用 |
-| **主题与外观** | 手机语言、跟随系统、液态玻璃浅色或深色。车机主题在车机界面单独设置 |
-| **权限与后台** | 系统权限、通知使用权、后台运行与 Shizuku 授权 |
+| **主题与外观** | 手机语言、跟随系统、浅色/深色与 Monet 壁纸取色开关。车机主题在车机界面单独设置 |
+| **权限与后台** | 系统权限、通知使用权、后台运行与 Root / Shizuku 授权 |
 | **高级设置** | 手动蓝牙地址及配对身份清理 |
 
 诊断页提供会话信息与日志导出。自绘 UI 内的地图、音乐、日夜主题和壁纸通过车机界面的设置入口调整。
@@ -193,8 +256,8 @@ pwsh -File tools\build-local.ps1 -SkipRust
 
 从[文档索引](docs/README.md)进入完整说明；排查连接看[连接诊断](docs/HANDSHAKE-DIAGNOSTICS.md)，实际通过范围看[验证记录](docs/VALIDATION.md)，参考项目见[参考资料](docs/REFERENCE-REVIEW.md)。
 
-排查 MFi 证书失败时，请开启日志记录，复现后在同一次运行中点「诊断 → 导出 → 附带证书导出」。TXT 末尾的 `MFI-CERT` 段包含原始公开证书，可能带有车机唯一标识，建议将导出的 TXT 文件作为邮件附件发送至 [fw867@163.com](mailto:fw867@163.com)，请勿公开上传。普通导出、复制和一键反馈不附带该段。清空日志或进程退出后，内存中的证书会清除。
+排查连接看[连接诊断](docs/HANDSHAKE-DIAGNOSTICS.md)，实际通过范围看[验证记录](docs/VALIDATION.md)，参考项目见[参考资料](docs/REFERENCE-REVIEW.md)。
 
-[提交问题](https://github.com/fw867/hypercar/issues)时请注明 App 版本、手机型号与系统版本、车机型号与档案、画面来源、首连或重连、复现步骤和故障时间。请附「诊断」页导出的完整 TXT 日志，分享前移除设备标识、Wi-Fi 信息、路线和认证内容。
+[提交本 Fork 问题](https://github.com/wenhelinlu/hypercar-wired/issues)时请注明 App 版本、手机型号与系统版本、车机型号与档案、有线/无线模式、画面来源、复现步骤和故障时间，并附「诊断」页导出的完整脱敏 TXT 日志（分享前请移除设备标识、Wi-Fi 信息、路线和认证内容）。上游无线通用问题请前往 [fw867/hypercar](https://github.com/fw867/hypercar/issues)。
 
-项目用于协议研究与互操作实验，按 [GPL-3.0](LICENSE) 开源，与 Apple 及各车厂、地图和音乐服务商无隶属关系。CarPlay、AirPlay 等商标归各自权利人所有。
+项目用于协议研究与互操作实验，基于 [fw867/hypercar](https://github.com/fw867/hypercar) 按 [GPL-3.0](LICENSE) 开源，与 Apple 及各车厂、地图和音乐服务商无隶属关系。CarPlay、AirPlay 等商标归各自权利人所有。

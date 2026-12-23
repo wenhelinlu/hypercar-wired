@@ -230,10 +230,10 @@ internal fun Modifier.carGlass(radius: Dp, style: CarGlass): Modifier {
     val dark = CarDark
     val shape = RoundedCornerShape(radius)
     val tint = when (style) {
-        CarGlass.Dock -> if (dark) Color(0xE01C1C1E) else Color(0xE6F2F2F7)
-        CarGlass.Page -> if (dark) Color(0xE61C1C1E) else Color(0xEBFFFFFF)
-        CarGlass.Group -> if (dark) Color(0xB82C2C2E) else Color(0xCCF2F2F7)
-        CarGlass.Control -> if (dark) Color(0xCC2C2C2E) else Color(0xE0FFFFFF)
+        CarGlass.Dock -> if (dark) Color(0xFF0C0C0E) else Color(0xFFEBEBF0)
+        CarGlass.Page -> if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+        CarGlass.Group -> if (dark) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)
+        CarGlass.Control -> if (dark) Color(0xFF2C2C2E) else Color(0xFFFFFFFF)
         CarGlass.Selected -> CarAccent.copy(alpha = if (dark) .24f else .14f)
         CarGlass.Popup -> if (dark) Color(0xF51C1C1E) else Color(0xF5FFFFFF)
     }

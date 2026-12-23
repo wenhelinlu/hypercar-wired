@@ -338,13 +338,13 @@ private fun CarHomeContent(
         }
     }.focusGroup() else Modifier
     Box(Modifier.fillMaxSize().then(edgeFocus).background(Color.Black)) {
-      Box(bounds(background).background(CarBg)) {
-        wallpaper?.let {
-            Image(it.asImageBitmap(), carString(R.string.car_wallpaper), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+      Box(bounds(background).background(if (dark) Color(0xFF000000) else Color(0xFFF2F2F7))) {
+        if (!dark) {
+            wallpaper?.let {
+                Image(it.asImageBitmap(), carString(R.string.car_wallpaper), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = .08f)))
         }
-        Box(Modifier.fillMaxSize().background(
-            if (dark) Color.Black.copy(alpha = .28f) else Color.White.copy(alpha = .06f),
-        ))
       }
       Box(bounds(safe)) {
         val lightPhase = rememberCarLightPhase()
@@ -358,7 +358,7 @@ private fun CarHomeContent(
         }
             DockItems(bottomDock,
                 dockPosition
-                    .carGlass(18.dp, CarGlass.Dock)
+                    .carGlass(0.dp, CarGlass.Dock)
                     .padding(horizontal = if (bottomDock) 12.dp else 0.dp, vertical = if (bottomDock) 0.dp else 10.dp)
                     // Keep the trailing action at the far edge when everything fits.
                     // On narrower receivers scroll only the content, never the glass.
@@ -481,7 +481,6 @@ private fun CarHomeContent(
                 // 放进同一列后由 CenterHorizontally 统一对齐。
                 val onHome = !apps && !settings && !about && (projection == null || projectionInMusicCard) && destination == null
                 if (!limits.nonMusicLists || !onHome) DockAction(
-                    modifier = Modifier.carGlass(12.dp, CarGlass.Control),
                     onClick = {
                         MapController.cancelPendingFullscreen()
                         if (onHome) {
@@ -492,9 +491,19 @@ private fun CarHomeContent(
                         }
                     },
                 ) { visual ->
-                    Icon(if (onHome) Icons.Rounded.Apps else Icons.Rounded.Home,
-                        if (onHome) carString(R.string.car_more_apps) else carString(R.string.car_return_home), tint = CarInk,
-                        modifier = visual.size(32.dp))
+                    Box(
+                        modifier = visual.size(40.dp).clip(CircleShape).background(
+                            if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E),
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (onHome) Icons.Rounded.Apps else Icons.Rounded.Home,
+                            if (onHome) carString(R.string.car_more_apps) else carString(R.string.car_return_home),
+                            tint = if (dark) Color(0xFF1C1C1E) else Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
             }
             // Reserve the dock edge inside the receiver's safe rectangle.

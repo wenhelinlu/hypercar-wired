@@ -163,6 +163,27 @@ object WiredUsbController {
         Log.i(TAG, "REQUEST_UI broadcast -> nativeRequestHostUi=$ok")
     }
 
+    /**
+     * Repeatedly ask the head unit (e.g. Peugeot 308 RCC) to switch to CarPlay frontend
+     * after USB/AirPlay stabilizes, since a single early request can be ignored while
+     * the head unit is still holding its blank HVAC placeholder layer.
+     */
+    private fun scheduleRequestHostUiRetries(
+        initialDelayMs: Long,
+        maxAttempts: Int = 5,
+        intervalMs: Long = 500L,
+    ) {
+        fun sendAttempt(attempt: Int) {
+            if (!running.get() || !coreStarted) return
+            log("auto requestHostUi attempt $attempt/$maxAttempts")
+            requestHostUi()
+            if (attempt < maxAttempts) {
+                main.postDelayed({ sendAttempt(attempt + 1) }, intervalMs)
+            }
+        }
+        main.postDelayed({ sendAttempt(1) }, initialDelayMs)
+    }
+
     fun requestAudioOwnership() {
         val ok = try {
             RustCoreBridge.nativeRequestAudioOwnership()
@@ -767,11 +788,7 @@ object WiredUsbController {
         }
         if (activeVideoMode == "carwith") {
             launchCarWithSource(appCtx)
-            main.postDelayed({
-                if (running.get() && coreStarted) {
-                    requestHostUi()
-                }
-            }, 1800L)
+            scheduleRequestHostUiRetries(initialDelayMs = 1500L)
             return
         }
         if (testEncoder != null || uiCaster != null) return
@@ -836,11 +853,7 @@ object WiredUsbController {
                                 }
                                 log("UI mode started via private CarHomePresentation display=${pres.displayId} ${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS} ($encInfo)")
                                 // Ask head unit (e.g. Peugeot 308 RCC) to switch out of blank gray placeholder automatically.
-                                main.postDelayed({
-                                    if (running.get() && coreStarted) {
-                                        requestHostUi()
-                                    }
-                                }, 1200L)
+                                scheduleRequestHostUiRetries(initialDelayMs = 1000L)
                             } catch (t: Throwable) {
                                 Log.e(TAG, "CarHomePresentation.open failed; falling back to test card", t)
                                 runCatching { caster.stop() }

@@ -38,7 +38,10 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -228,7 +231,8 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val themeMode = remember(SettingsRevision.value) { SettingsStore.appThemeMode }
-            HyperCarTheme(mode = themeMode) {
+            val useDynamicColor = remember(SettingsRevision.value) { SettingsStore.useDynamicColor }
+            HyperCarTheme(mode = themeMode, dynamicColor = useDynamicColor) {
                 val dark = io.github.hypercar.ui.theme.LocalAppPalette.current.dark
                 SideEffect {
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -364,107 +368,105 @@ private fun MainContent(projectionHomeRequest: Int, onStart: () -> Unit, systemP
     val navItems = tabs.map { tab ->
         LiquidGlassNavItem(label = stringResource(tab.title), icon = tab.icon)
     }
-    val backdropLayer = rememberGraphicsLayer()
-    var backdropOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    val navBarClearance = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 76.dp
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { coords -> backdropOriginInRoot = coords.positionInRoot() }
-                .drawWithContent {
-                    backdropLayer.record { this@drawWithContent.drawContent() }
-                    drawLayer(backdropLayer)
-                },
-        ) {
-            HyperCarBackground()
-            GlassLighting {
-                CompositionLocalProvider(LocalFloatingNavBarClearance provides navBarClearance) {
-                    Scaffold(
-                        containerColor = Color.Transparent,
-                        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                        topBar = { StatusStrip(link = currentLink) },
-                    ) { innerPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(innerPadding),
+        HyperCarBackground()
+        GlassLighting {
+            CompositionLocalProvider(LocalFloatingNavBarClearance provides 0.dp) {
+                Scaffold(
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                    topBar = { StatusStrip(link = currentLink) },
+                    bottomBar = {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         ) {
-                            Crossfade(
-                                targetState = current,
-                                animationSpec = tween(300),
-                                label = "tab-crossfade",
-                            ) { tab ->
-                                when (tab) {
-                                    AppTab.Home -> if (showingBrowser) {
-                                        io.github.hypercar.webcast.BrowserHome(browser)
-                                    } else if (showingYadea) {
-                                        io.github.hypercar.ui.screens.YadeaHomeScreen(startup, yadea)
-                                    } else HomeScreen(
-                                        startup = startup,
-                                        onRefreshSetup = { permVersion++ },
-                                        snapshot = snapshot,
-                                        onStart = onStart,
-                                        onMakeDiscoverable = discoveryOffer?.takeIf { it.attempt == visibleConnectionAttempt }
-                                            ?.let { offer -> { offer.choose(systemPrompt) } },
-                                        onStop = { HyperCarRepo.disconnect(visibleConnectionAttempt) },
-                                        onToggleAutoConnect = { HyperCarRepo.setAutoConnect(context, it) },
-                                        onRequestDegradedPermission = {
-                                            permissionLauncher.launch(HyperCarRepo.degradedPermissionsToRequest())
-                                        },
-                                        permissions = permissions,
-                                        locationServiceOn = locationServiceOn,
-                                        onRequestPermission = { requestGroup(it) },
-                                        onRequestAllPermissions = {
-                                            val all = AppPermissions.missingForPermissionSetup(context, startup.source == "car_ui")
-                                            if (all.isNotEmpty()) permissionLauncher.launch(all)
-                                        },
-                                        onOpenOverlay = { AppPermissions.openOverlaySettings(context) },
-                                        onBatteryOptimization = {
-                                            AppPermissions.requestIgnoreBatteryOptimizations(context)
-                                        },
-                                        onAutostart = {
-                                            if (!AppPermissions.openAutostartSettings(context)) {
-                                                AppPermissions.openAppDetails(context)
-                                            }
-                                        },
-                                        onOpenShizukuSettings = { tabIndex = AppTab.Settings.ordinal },
-                                    )
+                            navItems.forEachIndexed { index, item ->
+                                NavigationBarItem(
+                                    selected = tabIndex == index,
+                                    onClick = { tabIndex = index },
+                                    icon = { Icon(item.icon, contentDescription = item.label) },
+                                    label = {
+                                        Text(
+                                            text = item.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    },
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                    ) {
+                        Crossfade(
+                            targetState = current,
+                            animationSpec = tween(250),
+                            label = "tab-crossfade",
+                        ) { tab ->
+                            when (tab) {
+                                AppTab.Home -> if (showingBrowser) {
+                                    io.github.hypercar.webcast.BrowserHome(browser)
+                                } else if (showingYadea) {
+                                    io.github.hypercar.ui.screens.YadeaHomeScreen(startup, yadea)
+                                } else HomeScreen(
+                                    startup = startup,
+                                    onRefreshSetup = { permVersion++ },
+                                    snapshot = snapshot,
+                                    onStart = onStart,
+                                    onMakeDiscoverable = discoveryOffer?.takeIf { it.attempt == visibleConnectionAttempt }
+                                        ?.let { offer -> { offer.choose(systemPrompt) } },
+                                    onStop = { HyperCarRepo.disconnect(visibleConnectionAttempt) },
+                                    onToggleAutoConnect = { HyperCarRepo.setAutoConnect(context, it) },
+                                    onRequestDegradedPermission = {
+                                        permissionLauncher.launch(HyperCarRepo.degradedPermissionsToRequest())
+                                    },
+                                    permissions = permissions,
+                                    locationServiceOn = locationServiceOn,
+                                    onRequestPermission = { requestGroup(it) },
+                                    onRequestAllPermissions = {
+                                        val all = AppPermissions.missingForPermissionSetup(context, startup.source == "car_ui")
+                                        if (all.isNotEmpty()) permissionLauncher.launch(all)
+                                    },
+                                    onOpenOverlay = { AppPermissions.openOverlaySettings(context) },
+                                    onBatteryOptimization = {
+                                        AppPermissions.requestIgnoreBatteryOptimizations(context)
+                                    },
+                                    onAutostart = {
+                                        if (!AppPermissions.openAutostartSettings(context)) {
+                                            AppPermissions.openAppDetails(context)
+                                        }
+                                    },
+                                    onOpenShizukuSettings = { tabIndex = AppTab.Settings.ordinal },
+                                )
 
-                                    AppTab.Settings -> SettingsScreen(
-                                        startup = startup,
-                                        onRefreshSetup = { permVersion++ },
-                                        linkConnected = projectionBusy,
-                                    )
+                                AppTab.Settings -> SettingsScreen(
+                                    startup = startup,
+                                    onRefreshSetup = { permVersion++ },
+                                    linkConnected = projectionBusy,
+                                )
 
-                                    AppTab.Diagnostics -> DiagnosticsScreen(
-                                        logs = snapshot.recentLogs,
-                                        lastLogId = snapshot.lastLogId,
-                                        recording = snapshot.logRecording,
-                                        lastExportPath = snapshot.lastExportPath,
-                                        onToggleRecording = { HyperCarRepo.setLogRecording(it) },
-                                        onClearLogs = { HyperCarRepo.clearLogs() },
-                                        onExport = { HyperCarRepo.exportLogs() },
-                                    )
+                                AppTab.Diagnostics -> DiagnosticsScreen(
+                                    logs = snapshot.recentLogs,
+                                    lastLogId = snapshot.lastLogId,
+                                    recording = snapshot.logRecording,
+                                    lastExportPath = snapshot.lastExportPath,
+                                    onToggleRecording = { HyperCarRepo.setLogRecording(it) },
+                                    onClearLogs = { HyperCarRepo.clearLogs() },
+                                    onExport = { HyperCarRepo.exportLogs() },
+                                )
 
-                                    AppTab.About -> AboutScreen()
-                                }
+                                AppTab.About -> AboutScreen()
                             }
                         }
                     }
                 }
             }
         }
-        LiquidGlassNavBar(
-            items = navItems,
-            selectedIndex = tabIndex,
-            onSelect = { tabIndex = it },
-            backdropLayer = backdropLayer,
-            backdropOriginInRoot = backdropOriginInRoot,
-            projectionBusy = projectionBusy,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
     }
 }
 

@@ -137,6 +137,13 @@ object SettingsStore {
             SettingsRevision.bump()
         }
 
+    var useDynamicColor: Boolean
+        get() = p().getBoolean("app_dynamic_color", true)
+        set(value) {
+            p().edit().putBoolean("app_dynamic_color", value).apply()
+            SettingsRevision.bump()
+        }
+
     /** Either the manual-stop deadline or an explicit notification pause, persisted across restarts. */
     var automaticPause: String
         get() = p().getString("automatic_connection_pause", "").orEmpty()

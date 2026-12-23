@@ -45,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import io.github.hypercar.ui.components.GlassSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
@@ -295,6 +296,7 @@ fun SettingsScreen(
 private fun AppearanceSection() {
     AppLanguageSetting()
     val mode = remember(io.github.hypercar.settings.SettingsRevision.value) { SettingsStore.appThemeMode }
+    val useDynamicColor = remember(io.github.hypercar.settings.SettingsRevision.value) { SettingsStore.useDynamicColor }
     SectionLabel(stringResource(R.string.phone_theme_mode))
     GlassPanel(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
         AdaptiveChoiceGroup(
@@ -303,6 +305,29 @@ private fun AppearanceSection() {
             onSelect = { SettingsStore.appThemeMode = it },
             labelStyle = MaterialTheme.typography.labelMedium,
         )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "跟随壁纸取色（Monet）",
+                    color = TextPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = "仅作用于手机端 MD3 界面，车机自绘 UI 保持 CarPlay 视觉",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(
+                checked = useDynamicColor,
+                onCheckedChange = { SettingsStore.useDynamicColor = it },
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.phone_theme_takes_effect), color = TextSecondary,
             style = MaterialTheme.typography.bodySmall)

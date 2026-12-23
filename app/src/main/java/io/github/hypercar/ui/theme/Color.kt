@@ -1,5 +1,6 @@
 package io.github.hypercar.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -106,3 +107,22 @@ val SurfaceNavBar: Color
 
 val ScrimDeepSpace: Color
     @Composable @ReadOnlyComposable get() = LocalAppPalette.current.scrim
+
+/** Map a Material 3 [ColorScheme] (including Monet dynamic palettes) onto [AppPalette]. */
+fun appPaletteFromColorScheme(scheme: ColorScheme, dark: Boolean): AppPalette = AppPalette(
+    dark = dark,
+    background = scheme.background,
+    panel = scheme.surfaceContainerLow,
+    outline = scheme.outlineVariant,
+    accent = scheme.primary,
+    secondary = scheme.secondary,
+    success = if (dark) Color(0xFF30D158) else Color(0xFF2E7D32),
+    warning = if (dark) Color(0xFFFF9F0A) else Color(0xFFED6C02),
+    error = scheme.error,
+    text = scheme.onSurface,
+    secondaryText = scheme.onSurfaceVariant,
+    onAccent = scheme.onPrimary,
+    inset = scheme.surfaceContainerHigh,
+    navigation = scheme.surfaceContainer,
+    scrim = scheme.scrim.copy(alpha = if (dark) 0.6f else 0.4f),
+)

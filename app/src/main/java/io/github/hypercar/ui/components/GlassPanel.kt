@@ -3,7 +3,10 @@ package io.github.hypercar.ui.components
 import android.graphics.BlurMaskFilter
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,7 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -47,47 +51,13 @@ fun Modifier.glassPanel(
     glowColor: Color = LocalGlass.current.glowColor,
 ): Modifier {
     val glass = LocalGlass.current
-    val dark = LocalAppPalette.current.dark
-    val glowPaint = remember {
-        Paint().apply {
-            style = Paint.Style.STROKE
-            strokeJoin = Paint.Join.ROUND
-            strokeCap = Paint.Cap.ROUND
-        }
-    }
-    val glowModifier = if (glow && dark) {
-        Modifier.drawWithCache {
-            val strokeWidthPx = 2.dp.toPx()
-            val radiusPx = cornerRadius.toPx()
-            glowPaint.strokeWidth = strokeWidthPx
-            glowPaint.maskFilter = BlurMaskFilter(radiusPx * 1.25f, BlurMaskFilter.Blur.NORMAL)
-            // android.graphics.Paint.color 是 ARGB Int，需把 Compose Color 转过去
-            glowPaint.color = glowColor.copy(alpha = 0.28f).toArgb()
-            onDrawBehind {
-                // 带 BlurMaskFilter 的辉光必须走 nativeCanvas（Compose 的 drawRoundRect 不接 Paint）
-                drawIntoCanvas { canvas ->
-                    val inset = strokeWidthPx / 2f
-                    val rect = RectF(
-                        inset,
-                        inset,
-                        size.width - inset,
-                        size.height - inset,
-                    )
-                    canvas.nativeCanvas.drawRoundRect(rect, radiusPx, radiusPx, glowPaint)
-                }
-            }
-        }
-    } else {
-        Modifier
-    }
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val borderColor = if (glow) glowColor.copy(alpha = 0.45f) else glass.strokeColor
+    val borderWidth = if (glow) 1.dp else glass.strokeWidth
     return this
-        .then(glowModifier)
-        .liquidSurface(
-            radius = cornerRadius,
-            tint = glass.panelTint,
-            rim = glass.strokeColor,
-            stroke = glass.strokeWidth,
-        )
+        .clip(shape)
+        .background(glass.panelTint, shape)
+        .border(BorderStroke(borderWidth, borderColor), shape)
 }
 
 /** 玻璃拟态卡片：半透背景 + 1px 描边 + 圆角 20dp + 可选辉光，内容统一 20dp 内边距。 */

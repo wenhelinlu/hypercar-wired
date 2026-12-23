@@ -1,9 +1,6 @@
 package io.github.hypercar.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +11,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,25 +25,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.hypercar.ui.components.CapsuleButton
 import io.github.hypercar.ui.components.GlassPanel
 import io.github.hypercar.ui.theme.AmberWarning
 import io.github.hypercar.ui.theme.MintGreen
-import io.github.hypercar.ui.theme.TextPrimary
-import io.github.hypercar.ui.theme.TextSecondary
 import io.github.hypercar.wired.WiredRootShell
 import io.github.hypercar.wired.WiredUsbController
 
 /**
- * Compact one-tap control & live status card for direct Wired USB CarPlay (`carplay-usb-bridge`).
+ * Material 3 one-tap control & live status card for direct Wired USB CarPlay (`carplay-usb-bridge`).
  * Runs `m4-start.sh` / `m4-stop.sh` via Root so users never need ADB commands in the car.
  */
 @Composable
@@ -54,12 +52,22 @@ internal fun WiredControlCard(modifier: Modifier = Modifier) {
     val dotColor = when {
         wired.busy -> AmberWarning
         wired.running -> MintGreen
-        else -> TextSecondary
+        else -> MaterialTheme.colorScheme.outline
     }
     val badgeText = when {
         wired.busy -> "处理中"
         wired.running -> "运行中"
         else -> "待机"
+    }
+    val badgeContainer = when {
+        wired.busy -> MaterialTheme.colorScheme.tertiaryContainer
+        wired.running -> MintGreen.copy(alpha = 0.16f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val badgeContent = when {
+        wired.busy -> MaterialTheme.colorScheme.onTertiaryContainer
+        wired.running -> MintGreen
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     GlassPanel(modifier = modifier.fillMaxWidth()) {
@@ -67,32 +75,37 @@ internal fun WiredControlCard(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(dotColor),
-            )
+            Surface(
+                modifier = Modifier.size(9.dp),
+                shape = CircleShape,
+                color = dotColor,
+            ) {}
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "有线 CarPlay",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = if (rootReady) "Root 就绪 · $badgeText" else badgeText,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (wired.running || rootReady) MintGreen else TextSecondary,
-            )
+            Surface(
+                shape = RoundedCornerShape(100.dp),
+                color = badgeContainer,
+            ) {
+                Text(
+                    text = if (rootReady) "Root 就绪 · $badgeText" else badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = badgeContent,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = wired.phase,
             style = MaterialTheme.typography.bodyMedium,
-            color = TextPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -104,7 +117,7 @@ internal fun WiredControlCard(modifier: Modifier = Modifier) {
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
             ),
-            color = TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             minLines = 1,
             softWrap = false,
@@ -115,67 +128,43 @@ internal fun WiredControlCard(modifier: Modifier = Modifier) {
         )
 
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            WiredOptionChip(
-                text = "真实界面",
-                selected = mode == "ui",
-                enabled = !wired.running && !wired.busy,
-                modifier = Modifier.weight(1f),
-            ) { mode = "ui" }
-            WiredOptionChip(
-                text = "CarWith",
-                selected = mode == "carwith",
-                enabled = !wired.running && !wired.busy,
-                modifier = Modifier.weight(1f),
-            ) { mode = "carwith" }
-            WiredOptionChip(
-                text = "测试卡",
-                selected = mode == "test",
-                enabled = !wired.running && !wired.busy,
-                modifier = Modifier.weight(1f),
-            ) { mode = "test" }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                WiredOptionChip("真实界面", mode == "ui", !wired.running && !wired.busy, Modifier.weight(1f)) { mode = "ui" }
+                WiredOptionChip("CarWith", mode == "carwith", !wired.running && !wired.busy, Modifier.weight(1f)) { mode = "carwith" }
+                WiredOptionChip("测试卡", mode == "test", !wired.running && !wired.busy, Modifier.weight(1f)) { mode = "test" }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                WiredOptionChip("手机音频", audioOption == "phone", !wired.running && !wired.busy, Modifier.weight(1f)) { audioOption = "phone" }
+                WiredOptionChip("提示音", audioOption == "tone", !wired.running && !wired.busy, Modifier.weight(1f)) { audioOption = "tone" }
+                WiredOptionChip("静音", audioOption == "off", !wired.running && !wired.busy, Modifier.weight(1f)) { audioOption = "off" }
+            }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            WiredOptionChip(
-                text = "手机音频",
-                selected = audioOption == "phone",
-                enabled = !wired.running && !wired.busy,
-                modifier = Modifier.weight(1f),
-            ) { audioOption = "phone" }
-            WiredOptionChip(
-                text = "提示音",
-                selected = audioOption == "tone",
-                enabled = !wired.running && !wired.busy,
-                modifier = Modifier.weight(1f),
-            ) { audioOption = "tone" }
-            WiredOptionChip(
-                text = "静音",
-                selected = audioOption == "off",
-                enabled = !wired.running && !wired.busy,
-                modifier = Modifier.weight(1f),
-            ) { audioOption = "off" }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         if (wired.running) {
-            CapsuleButton(
-                text = if (wired.busy) "正在安全停止…" else "安全停止有线 CarPlay",
+            FilledTonalButton(
                 onClick = { WiredUsbController.stopFromUi() },
                 enabled = !wired.busy,
-                filled = false,
                 modifier = Modifier.fillMaxWidth(),
-            )
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+            ) {
+                Text(
+                    text = if (wired.busy) "正在安全停止…" else "安全停止有线 CarPlay",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         } else {
-            CapsuleButton(
-                text = if (wired.busy) "正在启动…" else "一键启动有线 CarPlay",
+            Button(
                 onClick = {
                     WiredUsbController.startFromUi(
                         profileId = "peugeot_rcc",
@@ -185,9 +174,13 @@ internal fun WiredControlCard(modifier: Modifier = Modifier) {
                     )
                 },
                 enabled = !wired.busy,
-                filled = true,
                 modifier = Modifier.fillMaxWidth(),
-            )
+            ) {
+                Text(
+                    text = if (wired.busy) "正在启动…" else "一键启动有线 CarPlay",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }
@@ -200,29 +193,22 @@ private fun WiredOptionChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val bg = when {
-        selected -> MintGreen.copy(alpha = 0.18f)
-        else -> Color.White.copy(alpha = 0.06f)
-    }
-    val fg = when {
-        !enabled -> TextSecondary.copy(alpha = 0.55f)
-        selected -> MintGreen
-        else -> TextSecondary
-    }
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 7.dp, horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = fg,
-            maxLines = 1,
-        )
-    }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        label = {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+    )
 }

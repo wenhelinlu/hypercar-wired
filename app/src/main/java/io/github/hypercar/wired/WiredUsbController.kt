@@ -739,6 +739,11 @@ object WiredUsbController {
         }
         if (activeVideoMode == "carwith") {
             launchCarWithSource(appCtx)
+            main.postDelayed({
+                if (running.get() && coreStarted) {
+                    requestHostUi()
+                }
+            }, 1800L)
             return
         }
         if (testEncoder != null || uiCaster != null) return
@@ -790,6 +795,12 @@ object WiredUsbController {
                                     start()
                                 }
                                 log("UI mode started via private CarHomePresentation display=${pres.displayId} ${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS} ($encInfo)")
+                                // Ask head unit (e.g. Peugeot 308 RCC) to switch out of blank gray placeholder automatically.
+                                main.postDelayed({
+                                    if (running.get() && coreStarted) {
+                                        requestHostUi()
+                                    }
+                                }, 1200L)
                             } catch (t: Throwable) {
                                 Log.e(TAG, "CarHomePresentation.open failed; falling back to test card", t)
                                 runCatching { caster.stop() }

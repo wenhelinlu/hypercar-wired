@@ -28,6 +28,7 @@ object SpikeDisplay {
             "-n ${shellQuote(component)} --display $displayId" + when {
                 newFullscreenTask -> " --windowingMode 1 -f 0x18000000"
                 freeform -> " --windowingMode 5"
+                displayId > 0 -> " --windowingMode 1 -f 0x18000000"
                 else -> ""
             }
 

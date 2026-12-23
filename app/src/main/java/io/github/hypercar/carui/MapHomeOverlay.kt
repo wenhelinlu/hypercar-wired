@@ -251,7 +251,7 @@ internal class MapHomeOverlay(
 
         val stageColor = when (state.stage) {
             io.github.hypercar.voice.VoiceStage.LISTENING -> 0xFF1E90FF.toInt()
-            io.github.hypercar.voice.VoiceStage.RECOGNIZING -> 0xFF7B51EB.toInt()
+            io.github.hypercar.voice.VoiceStage.RECOGNIZING -> 0xFF5E5CE6.toInt()
             io.github.hypercar.voice.VoiceStage.THINKING -> 0xFF00BFA5.toInt()
             io.github.hypercar.voice.VoiceStage.SPEAKING -> 0xFF22C55E.toInt()
             io.github.hypercar.voice.VoiceStage.ERROR -> 0xFFEF4444.toInt()

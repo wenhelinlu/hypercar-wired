@@ -56,7 +56,7 @@ fun CarSpeechPanel(modifier: Modifier = Modifier) {
     }
     val stageColor = when (state.stage) {
         VoiceStage.LISTENING -> Color(0xFF1E90FF)
-        VoiceStage.RECOGNIZING -> Color(0xFF7B51EB)
+        VoiceStage.RECOGNIZING -> Color(0xFF5E5CE6)
         VoiceStage.THINKING -> Color(0xFF00BFA5)
         VoiceStage.SPEAKING -> Color(0xFF22C55E)
         VoiceStage.ERROR -> Color(0xFFEF4444)

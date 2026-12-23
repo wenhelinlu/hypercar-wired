@@ -382,9 +382,9 @@ private fun CarHomeContent(
                         mapProvider?.let { MusicApps.iconFor(context, it.packageName) }
                     }
                     DockButton(Icons.Rounded.Navigation, carString(mapProvider?.labelRes ?: R.string.car_map),
-                        if (CarDark) Color(0xFF12B5D2) else CarAccent,
+                        CarAccent,
                         bitmap = mapIcon) { enterMap() }
-                    DockButton(Icons.Rounded.MusicNote, musicLabel, Color(0xFF7B51EB),
+                    DockButton(Icons.Rounded.MusicNote, musicLabel, Color(0xFFFA2D48),
                         bitmap = musicIcon) {
                         MapController.cancelPendingFullscreen()
                         CarReceiverUi.showDestination(null)
@@ -466,7 +466,7 @@ private fun CarHomeContent(
                             }
                         }
                     } else if (!limits.nonMusicLists) {
-                        DockButton(Icons.Rounded.Settings, carString(R.string.car_settings), Color(0xFF5B5675)) {
+                        DockButton(Icons.Rounded.Settings, carString(R.string.car_settings), Color(0xFF8E8E93)) {
                             MapController.cancelPendingFullscreen()
                             CarReceiverUi.showDestination(null)
                             selectProjection(null)
@@ -1086,7 +1086,7 @@ private fun MusicCard(
                         Image(appIcon.asImageBitmap(), null, Modifier.fillMaxSize().clip(CircleShape),
                             contentScale = ContentScale.Crop)
                     } else {
-                        Icon(Icons.Rounded.MusicNote, null, tint = if (etched) headerInk else Color(0xFF7461D9), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.MusicNote, null, tint = if (etched) headerInk else Color(0xFFFA2D48), modifier = Modifier.size(18.dp))
                     }
                 }
                 Spacer(Modifier.width(8.dp))
@@ -1426,7 +1426,7 @@ private fun AppsPage(
                             MusicApps.iconFor(context, provider.packageName)
                         }
                         AppTile(bitmap = icon, fallback = Icons.Rounded.Navigation,
-                            color = if (CarDark) Color(0xFF12B5D2) else CarAccent,
+                            color = CarAccent,
                             label = carString(provider.labelRes),
                             onClickLabel = carString(R.string.car_use_app, carString(provider.labelRes)),
                             label2 = if (provider == selectedMap) carString(R.string.car_current) else null) {
@@ -1446,7 +1446,7 @@ private fun AppsPage(
                         }
                     }
                 }
-                AppTile(icon = Icons.Rounded.Settings, color = Color(0xFF5B5675),
+                AppTile(icon = Icons.Rounded.Settings, color = Color(0xFF8E8E93),
                     label = carString(R.string.car_settings)) { onSettings() }
                 val viewAreas by CarDisplayLayout.viewAreaChoices.collectAsStateWithLifecycle()
                 viewAreas?.let { choices ->
@@ -1670,7 +1670,7 @@ private fun ProjectedMediaPanel(
         error?.let { Text(carString(it), color = White, textAlign = TextAlign.Center, modifier = Modifier.padding(18.dp)) }
         if (showClose) Box(
             Modifier.align(Alignment.TopEnd).padding(10.dp).size(38.dp).clip(CircleShape)
-                .background(Color(0xCC1B1930)).clickable(onClickLabel = carString(R.string.car_close_app_page), onClick = onClose),
+                .background(Color(0xCC1C1C1E)).clickable(onClickLabel = carString(R.string.car_close_app_page), onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Rounded.Close, carString(R.string.car_close), tint = White, modifier = Modifier.size(20.dp))

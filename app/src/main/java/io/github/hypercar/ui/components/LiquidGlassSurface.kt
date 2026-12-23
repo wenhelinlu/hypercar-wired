@@ -177,24 +177,10 @@ internal fun Modifier.liquidSurface(
 
 @Composable
 internal fun GlassSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) {
-    val p = LocalAppPalette.current
     Switch(
         checked = checked,
         enabled = enabled,
         onCheckedChange = onCheckedChange,
-        colors = SwitchDefaults.colors(
-            checkedTrackColor = p.accent.copy(alpha = 0.82f),
-            checkedBorderColor = p.accent,
-            checkedThumbColor = p.onAccent,
-            uncheckedTrackColor = p.secondaryText.copy(alpha = 0.18f),
-            uncheckedBorderColor = p.secondaryText.copy(alpha = 0.56f),
-            uncheckedThumbColor = p.secondaryText,
-        ),
-        thumbContent = {
-            Box(Modifier.size(SwitchDefaults.IconSize).background(
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.52f), Color.Transparent)), CircleShape,
-            ))
-        },
     )
 }
 

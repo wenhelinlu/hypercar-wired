@@ -124,16 +124,17 @@ fun CapsuleButton(
         contentColor
     }
     val tint = resolvedContent.copy(alpha = if (enabled) 1f else 0.4f)
-    val borderTint = borderColor.copy(alpha = if (enabled) borderColor.alpha else borderColor.alpha * 0.4f)
+    val shape = RoundedCornerShape(100.dp)
+    val bg = if (filled) {
+        containerColor.copy(alpha = if (enabled) 1f else 0.38f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (enabled) 1f else 0.5f)
+    }
     Row(
         modifier = modifier
-            .heightIn(min = 52.dp)
-            .liquidSurface(
-                radius = 100.dp,
-                tint = if (filled) containerColor.copy(alpha = if (enabled) 0.94f else 0.32f)
-                    else borderTint.copy(alpha = borderTint.alpha * 0.09f),
-                rim = borderTint,
-            )
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(bg, shape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.Center,

@@ -128,7 +128,7 @@
     <string name="phone_later">"稍后"</string>
     <string name="phone_disconnecting_status">"断开中"</string>
     <string name="phone_hypercar_logo">"HyperCar 标志"</string>
-    <string name="phone_about_summary">"Android 无线 CarPlay 互联\n支持自绘界面与 CarWith"</string>
+    <string name="phone_about_summary">"Android 有线 / 无线 CarPlay 互联\n支持自绘界面与 CarWith"</string>
     <string name="phone_version">"版本"</string>
     <string name="phone_installed_version_label">"当前版本"</string>
     <string name="phone_core">"核心层"</string>
@@ -269,14 +269,14 @@
     <string name="phone_car_settings_summary">"车机型号、目标设备与上车自动连接"</string>
     <string name="phone_display_settings_summary">"画面来源、音频格式与显示参数"</string>
     <string name="phone_selected_apps_count">"仅对自绘车机 UI 生效 · 已选 %1$s 个"</string>
-    <string name="phone_appearance_settings_summary">"跟随系统、液态玻璃浅色与深色"</string>
-    <string name="phone_permission_settings_summary">"系统权限、后台运行与 Shizuku 授权"</string>
+    <string name="phone_appearance_settings_summary">"跟随系统、浅色/深色与 Monet 壁纸取色"</string>
+    <string name="phone_permission_settings_summary">"系统权限、后台运行与 Root / Shizuku"</string>
     <string name="phone_advanced_settings_summary">"启动时检查更新、手动蓝牙地址与配对重置"</string>
     <string name="phone_theme_mode">"主题模式"</string>
     <string name="phone_theme_takes_effect">"跟随手机系统自动切换；手动选择即时生效。"</string>
     <string name="phone_phone_theme_hint">"仅改变 App 的主题风格，车机主题请在车机中设置。"</string>
     <string name="phone_current_theme_dark">"当前：液态玻璃深色"</string>
-    <string name="phone_current_theme_light">"当前：液态玻璃浅色"</string>
+    <string name="phone_current_theme_light">"当前：浅色"</string>
     <string name="phone_dark_theme_palette">"深空背景 · 青色强调 · 玻璃卡片"</string>
     <string name="phone_light_theme_palette">"浅色背景 · 蓝色强调 · 玻璃卡片"</string>
     <string name="phone_shizuku_ready">"已就绪"</string>

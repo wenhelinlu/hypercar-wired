@@ -359,6 +359,20 @@ private fun CarHomeContent(
             DockItems(bottomDock,
                 dockPosition
                     .carGlass(0.dp, CarGlass.Dock)
+                    .drawWithCache {
+                        val lineColor = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+                        val stroke = 0.75.dp.toPx()
+                        onDrawWithContent {
+                            drawContent()
+                            if (bottomDock) {
+                                drawLine(lineColor, Offset(0f, stroke / 2f), Offset(size.width, stroke / 2f), stroke)
+                            } else if (dockOnRight) {
+                                drawLine(lineColor, Offset(stroke / 2f, 0f), Offset(stroke / 2f, size.height), stroke)
+                            } else {
+                                drawLine(lineColor, Offset(size.width - stroke / 2f, 0f), Offset(size.width - stroke / 2f, size.height), stroke)
+                            }
+                        }
+                    }
                     .padding(horizontal = if (bottomDock) 12.dp else 0.dp, vertical = if (bottomDock) 0.dp else 10.dp)
                     // Keep the trailing action at the far edge when everything fits.
                     // On narrower receivers scroll only the content, never the glass.

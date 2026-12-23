@@ -363,42 +363,82 @@ internal class MapHomeOverlay(
     private fun install(layout: MapControlBar) {
         val first = layout.buttons.values.first()
         val last = layout.buttons.values.last()
+        val barW = first.width.toFloat()
+        val barH = (last.bottom - first.y).toFloat()
         val bitmap = Bitmap.createBitmap(first.width, last.bottom - first.y, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            for ((control, bounds) in layout.buttons) {
+            val pad = barW * 0.12f
+            val pillW = barW - pad * 2f
+            val pillR = pillW * 0.5f
+
+            // Unified matte dark capsule inspired by CarPlay reference (+/- pill).
+            paint.style = Paint.Style.FILL
+            paint.color = 0xE61C1C1E.toInt()
+            canvas.drawRoundRect(pad, pad, barW - pad, barH - pad, pillR, pillR, paint)
+            paint.style = Paint.Style.STROKE
+            paint.color = 0x26FFFFFF
+            paint.strokeWidth = 1f
+            canvas.drawRoundRect(pad, pad, barW - pad, barH - pad, pillR, pillR, paint)
+
+            val entries = layout.buttons.entries.toList()
+            for ((index, entry) in entries.withIndex()) {
+                val (control, bounds) = entry
+                val slotTop = (bounds.y - first.y).toFloat()
+                val slotH = bounds.height.toFloat()
+                val cx = barW * 0.5f
+                val cy = slotTop + slotH * 0.5f
+
+                // Hairline divider between pill items.
+                if (index > 0) {
+                    paint.style = Paint.Style.STROKE
+                    paint.color = 0x2EFFFFFF
+                    paint.strokeWidth = 1f
+                    canvas.drawLine(pad + pillW * 0.22f, slotTop, barW - pad - pillW * 0.22f, slotTop, paint)
+                }
+
+                // Focus highlight when navigated via rotary knob.
+                if (focused == control) {
+                    paint.style = Paint.Style.STROKE
+                    paint.color = 0xCC0A84FF.toInt()
+                    paint.strokeWidth = 2.5f
+                    val fr = pillW * 0.42f
+                    canvas.drawCircle(cx, cy, fr, paint)
+                }
+
                 canvas.save()
-                canvas.translate(0f, (bounds.y - first.y).toFloat())
-                val size = bounds.width.toFloat()
-                val pad = size * 0.12f
-                val inner = size - pad * 2f
-                paint.color = 0x9E1C1C1E.toInt()
-                canvas.drawRoundRect(pad, pad, size - pad, size - pad, inner * .28f, inner * .28f, paint)
+                canvas.translate(cx, cy)
                 paint.style = Paint.Style.STROKE
-                paint.color = if (focused == control) Color.WHITE else 0x38FFFFFF
-                paint.strokeWidth = if (focused == control) 3f else 1.2f
-                canvas.drawRoundRect(pad, pad, size - pad, size - pad, inner * .28f, inner * .28f, paint)
-                paint.style = Paint.Style.FILL
-                paint.color = 0xE6FFFFFF.toInt()
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeJoin = Paint.Join.ROUND
+                paint.color = 0xF2FFFFFF.toInt()
+                val iconR = pillW * 0.24f
+                paint.strokeWidth = (pillW * 0.055f).coerceAtLeast(2f)
+
                 if (control == MapControl.RESET) {
-                    paint.textAlign = Paint.Align.CENTER
-                    paint.textSize = inner * .26f
-                    val firstLine = context.getString(R.string.car_reset_top)
-                    val secondLine = context.getString(R.string.car_reset_bottom)
-                    val textWidth = maxOf(paint.measureText(firstLine), paint.measureText(secondLine))
-                    if (textWidth > inner * .82f) paint.textSize *= inner * .82f / textWidth
-                    val middle = size * .5f - (paint.ascent() + paint.descent()) / 2
-                    canvas.drawText(firstLine, size * .5f, middle - inner * .16f, paint)
-                    canvas.drawText(secondLine, size * .5f, middle + inner * .16f, paint)
+                    // Clean circular refresh/reset glyph instead of cramped two-line text.
+                    val rect = android.graphics.RectF(-iconR, -iconR, iconR, iconR)
+                    canvas.drawArc(rect, -60f, 270f, false, paint)
+                    val ax = (iconR * kotlin.math.cos(Math.toRadians(-60.0))).toFloat()
+                    val ay = (iconR * kotlin.math.sin(Math.toRadians(-60.0))).toFloat()
+                    val arrow = iconR * 0.42f
+                    val path = Path().apply {
+                        moveTo(ax - arrow, ay - arrow * 0.2f)
+                        lineTo(ax, ay)
+                        lineTo(ax - arrow * 0.1f, ay - arrow)
+                    }
+                    canvas.drawPath(path, paint)
                 } else {
-                    canvas.translate(pad, pad)
-                    canvas.scale(inner, inner)
+                    // Crisp minimal house glyph.
                     val house = Path().apply {
-                        moveTo(.24f, .48f); lineTo(.5f, .24f); lineTo(.76f, .48f)
-                        lineTo(.71f, .48f); lineTo(.71f, .74f); lineTo(.55f, .74f)
-                        lineTo(.55f, .57f); lineTo(.45f, .57f); lineTo(.45f, .74f)
-                        lineTo(.29f, .74f); lineTo(.29f, .48f); close()
+                        moveTo(-iconR * 1.05f, iconR * 0.05f)
+                        lineTo(0f, -iconR * 0.92f)
+                        lineTo(iconR * 1.05f, iconR * 0.05f)
+                        moveTo(-iconR * 0.72f, -iconR * 0.18f)
+                        lineTo(-iconR * 0.72f, iconR * 0.85f)
+                        lineTo(iconR * 0.72f, iconR * 0.85f)
+                        lineTo(iconR * 0.72f, -iconR * 0.18f)
                     }
                     canvas.drawPath(house, paint)
                 }

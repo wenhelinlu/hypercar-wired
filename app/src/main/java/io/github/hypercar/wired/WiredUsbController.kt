@@ -50,8 +50,10 @@ object WiredUsbController {
     private const val VIDEO_FPS = 60
     private const val VIDEO_BITRATE = 8_000_000
     private const val UI_DPI = 160
-    private const val CARWITH_OWNER_ID = 9001L
     private const val CARWITH_COMPONENT = "com.miui.carlink/.castfwk.usb.CarlifeAdbActivity"
+
+    private val carWithOwnerSeq = java.util.concurrent.atomic.AtomicLong(10_000L)
+    @Volatile private var activeCarWithOwnerId: Long = 0L
 
     data class WiredState(
         val running: Boolean = false,
@@ -267,7 +269,9 @@ object WiredUsbController {
             if (carWithPrepared) {
                 carWithPrepared = false
                 carWithLaunched = false
-                RustCoreBridge.nativeStopCarWith(CARWITH_OWNER_ID)
+                val owner = activeCarWithOwnerId
+                activeCarWithOwnerId = 0L
+                if (owner > 0L) RustCoreBridge.nativeStopCarWith(owner)
             }
         } catch (t: Throwable) {
             Log.w(TAG, "nativeStopCarWith failed: ${t.message}")
@@ -489,7 +493,19 @@ object WiredUsbController {
                                         maybeStartAirPlayAt(context, client, peerV6, port, profileId)
                                     }
                                 } else if (tries % 2 == 0) {
-                                    log("waiting NCM IPv6 peer (ncm=${client.state.ncmIfname})")
+                                    val ncm = client.state.ncmIfname
+                                    log("waiting NCM IPv6 peer (ncm=$ncm)")
+                                    if (ncm.isNotBlank() && ShizukuTools.isReady) {
+                                        runCatching {
+                                            kotlinx.coroutines.runBlocking {
+                                                val cmd = "ip -6 rule del pref 10500 2>/dev/null || true; " +
+                                                    "ping6 -c 1 -W 1 ff02::1%$ncm >/dev/null 2>&1 || true; " +
+                                                    "TBL=\$((\$(cat /sys/class/net/$ncm/ifindex) + 1000)); " +
+                                                    "ip -6 rule add oif $ncm lookup \$TBL pref 10500 2>/dev/null || true"
+                                                ShizukuTools.exec(cmd, 3_000L)
+                                            }
+                                        }
+                                    }
                                 }
                                 tries++
                             }
@@ -658,6 +674,10 @@ object WiredUsbController {
 
         val identityFile = File(context.filesDir, "wired_ed25519_identity.bin")
         val isCarWith = activeVideoMode == "carwith"
+        val carWithOwnerId = if (isCarWith) {
+            carWithOwnerSeq.incrementAndGet().coerceAtLeast(SystemClock.uptimeMillis())
+                .also { carWithOwnerSeq.set(it) }
+        } else 0L
         val cfgJson = JSONObject()
             .put("device_id", "02:00:00:00:00:01")
             .put("device_name", "HyperCar")
@@ -673,7 +693,7 @@ object WiredUsbController {
                 if (activeEnableAudio) put("audio_codec", "pcm")
                 if (isCarWith) {
                     put("carlife_source", true)
-                    put("carwith_source_owner", CARWITH_OWNER_ID)
+                    put("carwith_source_owner", carWithOwnerId)
                     put("carwith_cached_canvas", false)
                     put("carlife_receiver_theme", true)
                     put("carwith_recover_missing_first_frame", false)
@@ -687,11 +707,12 @@ object WiredUsbController {
 
         if (isCarWith) {
             carWithLaunched = false
+            activeCarWithOwnerId = carWithOwnerId
             val prepared = runCatching {
-                RustCoreBridge.nativePrepareCarWith(cfgJson, CARWITH_OWNER_ID, 0, 0, null)
+                RustCoreBridge.nativePrepareCarWith(cfgJson, carWithOwnerId, 0, 0, null)
             }.getOrDefault(false)
             carWithPrepared = prepared
-            log("CARWITH: nativePrepareCarWith=$prepared (${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS})")
+            log("CARWITH: nativePrepareCarWith=$prepared owner=$carWithOwnerId (${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS})")
         }
 
         val started = RustCoreBridge.nativeStart(cfgJson, fd, UsbSocketProvider(client))

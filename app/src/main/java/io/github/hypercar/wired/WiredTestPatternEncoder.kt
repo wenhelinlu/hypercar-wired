@@ -91,10 +91,16 @@ class WiredTestPatternEncoder(
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
-        renderThread?.interrupt()
-        drainThread?.interrupt()
+        val rt = renderThread
+        val dt = drainThread
         renderThread = null
         drainThread = null
+        rt?.interrupt()
+        dt?.interrupt()
+        // Wait for render/drain loops to exit before tearing down native MediaCodec/Surface
+        // to avoid native use-after-free crashes when stopping test-card mode.
+        runCatching { rt?.join(500L) }
+        runCatching { dt?.join(500L) }
         try {
             codec?.stop()
         } catch (_: Throwable) {

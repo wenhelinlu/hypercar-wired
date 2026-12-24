@@ -90,7 +90,7 @@ internal object AmapNavigation {
     fun snapshot(now: Long = SystemClock.elapsedRealtime()): NavigationCue? = timedSnapshot(now)?.cue
 
     fun timedSnapshot(now: Long): TimedNavigationCue? {
-        if (!HyperCarRepo.hudNavigationAllowed) { clear(); return null }
+        if (!HyperCarRepo.hudNavigationAllowed && !HyperCarRepo.mapNavigationAllowed) { clear(); return null }
         return store.timedSnapshot(now)
     }
 }

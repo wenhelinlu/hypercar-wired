@@ -353,8 +353,15 @@ private fun CarHomeContent(
         // Single shared navigation cue poll for the entire car display (MapCard + FloatingNavGuidancePill).
         val navGuidance by produceState<NavigationCue?>(null) {
             while (true) {
-                value = if (io.github.hypercar.session.HyperCarRepo.mapNavigationAllowed)
-                    AmapLinkNavigation.snapshot() ?: AmapNavigation.snapshot() else null
+                value = if (io.github.hypercar.session.HyperCarRepo.mapNavigationAllowed) {
+                    val linkCue = AmapLinkNavigation.snapshot()
+                    val notifCue = AmapNavigation.snapshot()
+                    when {
+                        linkCue?.state == 1 -> linkCue
+                        notifCue?.state == 1 -> notifCue
+                        else -> linkCue ?: notifCue
+                    }
+                } else null
                 delay(500)
             }
         }
@@ -885,35 +892,35 @@ private fun FloatingNavGuidancePill(
 
     Row(
         modifier = modifier
-            .widthIn(max = 320.dp)
+            .widthIn(max = 420.dp)
             .clip(RoundedCornerShape(100.dp))
-            .background(Color(0xE61C1C1E))
-            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(100.dp))
+            .background(Color(0xEE1C1C1E))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(100.dp))
             .clickable(onClick = onOpenMap)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(38.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF30D158).copy(alpha = 0.20f)),
+                .background(Color(0xFF30D158).copy(alpha = 0.22f)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = arrow,
                 color = Color(0xFF30D158),
-                fontSize = 16.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 16.sp,
+                lineHeight = 22.sp,
             )
         }
         if (distance.isNotEmpty()) {
             Text(
                 text = distance,
                 color = Color.White,
-                fontSize = 15.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )
@@ -921,8 +928,8 @@ private fun FloatingNavGuidancePill(
         if (road.isNotBlank()) {
             Text(
                 text = road,
-                color = Color.White.copy(alpha = 0.88f),
-                fontSize = 14.sp,
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

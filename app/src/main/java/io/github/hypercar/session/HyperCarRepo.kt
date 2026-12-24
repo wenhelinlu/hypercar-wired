@@ -1134,8 +1134,11 @@ object HyperCarRepo {
         hudSessionEnabled && hasCurrentSession && sessionCarSource == SettingsStore.carSource &&
             !sessionCarLifeMode && selfGoogleOutputsAvailable
     internal val carWithHudNavigationAllowed: Boolean get() = hudNavigationAllowed && sessionCarLifeMode
-    internal val mapNavigationAllowed: Boolean get() = hasCurrentSession && !sessionCarLifeMode &&
-        !SettingsStore.carLifeMode && selfAmapOutputsAvailable
+    private val wiredUiSessionActive: Boolean get() =
+        io.github.hypercar.wired.WiredUsbController.state.value.let { it.running && it.mode == "ui" }
+    internal val mapNavigationAllowed: Boolean get() =
+        (wiredUiSessionActive || (hasCurrentSession && !sessionCarLifeMode && !SettingsStore.carLifeMode)) &&
+            selfAmapOutputsAvailable
     private val sessionInstrumentMapEnabled: Boolean get() = when (sessionCarSource) {
         "carwith" -> SettingsStore.carWithInstrumentMap
         "system_carlife" -> SettingsStore.systemCarLifeInstrumentMap

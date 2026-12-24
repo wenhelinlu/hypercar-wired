@@ -475,6 +475,19 @@ impl Modes {
     pub(crate) fn set_receiver_profile(&mut self, profile: &str) {
         self.lincoln = profile == "lincoln_generic";
         self.peugeot_rcc = profile == "peugeot_rcc";
+        // When Peugeot 308 RCC already advertises takeConstraint <= USER_INITIATED (500)
+        // in /info.modes, claim the main screen immediately instead of waiting for a
+        // NEVER(1000) -> 500 transition that never occurs (which dropped 100% of video frames).
+        if self.peugeot_rcc && self.resources[0].current == 2 && self.resources[0].take <= USER_INITIATED {
+            let before = self.resources[0].clone();
+            let take = self.resources[0].take;
+            let claimed = self.resources[0].take_by(1, USER_INITIATED, ANYTIME, ANYTIME);
+            self.track_screen_change(&before);
+            crate::emit_log(&format!(
+                "MODES: peugeot_rcc initial screen take={take} <= USER_INITIATED; local claim accepted={claimed} {}",
+                self.diagnostics()
+            ));
+        }
     }
     pub(crate) fn m2pro_locked_initial_screen(&self) -> bool {
         self.resources[0] == Resource::owned(2, NEVER, NEVER)
@@ -857,7 +870,6 @@ impl Modes {
             }
             self.track_screen_change(&before);
             if self.peugeot_rcc
-                && before_screen.take == NEVER
                 && self.resources[0].current == 2
                 && self.resources[0].take <= USER_INITIATED
             {
@@ -866,7 +878,7 @@ impl Modes {
                 let claimed = self.resources[0].take_by(1, USER_INITIATED, ANYTIME, ANYTIME);
                 self.track_screen_change(&before_claim);
                 crate::emit_log(&format!(
-                    "MODES: peugeot_rcc screen take unlocked ({}->{unlocked_take}); local claim accepted={claimed} {}",
+                    "MODES: peugeot_rcc screen take claimed ({}->{unlocked_take}); local claim accepted={claimed} {}",
                     before_screen.take, self.diagnostics()
                 ));
             }

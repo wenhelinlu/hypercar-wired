@@ -532,6 +532,8 @@ private fun CarHomeContent(
             }
             // Reserve the dock edge inside the receiver's safe rectangle.
             val expandedPane = projection != null && !projectionInMusicCard && !apps && !settings && !about
+            val showingNonMapScreen = destination != CarUiDestination.MAPS &&
+                (destination != null || apps || settings || about || expandedPane)
             LaunchedEffect(expandedPane, navGuidance?.state == 1) {
                 io.github.hypercar.wired.WiredUsbController.updateAdaptiveBitrate(
                     context = context,
@@ -541,11 +543,12 @@ private fun CarHomeContent(
             }
             val appMargin = if (expandedPane && projectingWeChat) 0.dp else 14.dp
             val dockInset = DockSideWidth + if (expandedPane && projectingWeChat) 0.dp else 12.dp
-            Column(Modifier.fillMaxSize().absolutePadding(
+            Box(Modifier.fillMaxSize().absolutePadding(
                 left = if (bottomDock || dockOnRight) appMargin else dockInset,
                 right = if (!bottomDock && dockOnRight) dockInset else appMargin,
                 bottom = if (bottomDock) DockBottomHeight else 0.dp)
                 .padding(vertical = if (expandedPane) 0.dp else cardVerticalInset)) {
+                Column(Modifier.fillMaxSize()) {
                 if (destination == CarUiDestination.MAPS) {
                     MapCard(Modifier.weight(1f).fillMaxWidth(), limits.blockMapApp, guidance = navGuidance)
                 } else if (destination == CarUiDestination.PHONE) {
@@ -571,13 +574,6 @@ private fun CarHomeContent(
                                 if (projection.isMusicPlayer) closeMusicCard()
                                 else if (ownsMusicCard()) selectProjection(null)
                             }
-                        }
-                        navGuidance?.takeIf { it.state == 1 }?.let { cue ->
-                            FloatingNavGuidancePill(
-                                cue = cue,
-                                onOpenMap = { enterMap() },
-                                modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
-                            )
                         }
                     }
                 } else {
@@ -610,6 +606,16 @@ private fun CarHomeContent(
                             Box(Modifier.padding(horizontal = 4.dp).size(5.dp).clip(CircleShape)
                                 .background(if ((index == 1) == apps) CarInk else CarInk.copy(alpha = .3f)))
                         }
+                    }
+                }
+                }
+                if (showingNonMapScreen) {
+                    navGuidance?.takeIf { it.state == 1 }?.let { cue ->
+                        FloatingNavGuidancePill(
+                            cue = cue,
+                            onOpenMap = { enterMap() },
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
+                        )
                     }
                 }
             }

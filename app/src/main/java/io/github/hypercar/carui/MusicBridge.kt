@@ -799,7 +799,7 @@ object MusicBridge {
             if (dId > 0) {
                 val r = runCatching {
                     io.github.hypercar.shizuku.ShizukuTools.exec(
-                        "am start -n ${comp.flattenToShortString()} --display $dId", 8_000)
+                        "am start -n ${comp.flattenToShortString()} --display $dId --windowingMode 1 -f 0x18000000", 8_000)
                 }.getOrNull()
                 if (r != null && r.ok) return "display-$dId"
                 HyperCarRepo.log("MUSIC: 虚显 $dId 启动失败（${r?.err?.take(80)}），回退普通启动")

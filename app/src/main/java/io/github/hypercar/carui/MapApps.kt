@@ -53,12 +53,12 @@ enum class MapProvider(val id: String, @androidx.annotation.StringRes val labelR
                 if (initial) AmapEntry.CAR_SPLASH else AmapEntry.CAR_MAP).joinToString(" ")
             BAIDU -> "com.baidu.hicar.HiCarWelcomeScreen"
             GOOGLE -> return "am start --activity-single-top -a android.intent.action.MAIN " +
-                "-c android.intent.category.LAUNCHER -p $packageName --display $displayId"
+                "-c android.intent.category.LAUNCHER -p $packageName --display $displayId --windowingMode 1 -f 0x18000000"
         }
         return "am start --activity-single-top -n $packageName/$activity " +
             "-a com.ucar.intent.action.UCAR -c com.ucar.intent.category.UCAR " +
             "--ez isUcarMode true --ei screenMode 1 --ei displayId $displayId " +
-            "--ez isUCarNaviUseVerticalScreenLayout false --display $displayId"
+            "--ez isUCarNaviUseVerticalScreenLayout false --display $displayId --windowingMode 1 -f 0x18000000"
     }
 
 

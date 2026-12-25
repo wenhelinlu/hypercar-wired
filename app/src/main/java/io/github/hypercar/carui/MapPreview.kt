@@ -677,7 +677,7 @@ object MapPreview {
 
     private fun resumeMapCommand(provider: MapProvider, id: Int, layout: MapPresentation, native: Boolean): String =
         if (native) provider.carLaunchCommand(id, layout, initial = false)
-        else "am start --activity-single-top -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${provider.packageName} --display $id"
+        else "am start --activity-single-top -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${provider.packageName} --display $id --windowingMode 1 -f 0x18000000"
 
     private fun resumeAmapTask(id: Int, layout: MapPresentation, current: () -> Boolean): Boolean {
         val entry = if (carMode) AmapEntry.CAR_MAP else AmapEntry.PHONE_LAUNCHER

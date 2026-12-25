@@ -235,14 +235,14 @@ object MapController {
         val launched = if (targetDisplayId > 0 && io.github.hypercar.shizuku.ShizukuTools.isReady) {
             val cmd = if (provider == MapProvider.AMAP) {
                 val ucarUri = uri.replaceFirst("androidamap://", "amapuriucar://")
-                "am start --display $targetDisplayId -a com.ucar.intent.action.UCAR " +
+                "am start --display $targetDisplayId --windowingMode 1 -f 0x18000000 -a com.ucar.intent.action.UCAR " +
                     "-c com.ucar.intent.category.UCAR " +
                     "-n ${provider.packageName}/com.autonavi.map.activity.UcarSplashActivity " +
                     "--ez isUcarMode true --ei screenMode 1 --ei displayId $targetDisplayId " +
                     "--ez isUCarNaviUseVerticalScreenLayout false " +
                     "-d ${io.github.hypercar.shizuku.shellQuote(ucarUri)}"
             } else {
-                "am start --display $targetDisplayId -a android.intent.action.VIEW " +
+                "am start --display $targetDisplayId --windowingMode 1 -f 0x18000000 -a android.intent.action.VIEW " +
                     "-p ${provider.packageName} -d ${io.github.hypercar.shizuku.shellQuote(uri)}"
             }
             runCatching { io.github.hypercar.shizuku.ShizukuTools.exec(cmd).ok }.getOrDefault(false)

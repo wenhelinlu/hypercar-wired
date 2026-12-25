@@ -42,6 +42,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -81,6 +84,10 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
 
 private val White = Color(0xFFF7F7FC)
 private val Muted = Color(0xFFC2C4D4)
@@ -225,6 +232,11 @@ private fun CarHomeContent(
     }
     val idlePlayer = MusicApps.idlePlayer(musicApps.map { it.packageName }, selectedPlayer, CarUiSettings.defaultMusicPackage)
     val displayedPackage = music.packageName.ifBlank { idlePlayer.orEmpty() }
+    LaunchedEffect(receiver.session, idlePlayer) {
+        if (idlePlayer != null && music.packageName.isBlank()) {
+            MusicBridge.selectPackage(context, idlePlayer, closePrevious = false)
+        }
+    }
     val recentApp = ProjectionApps.recentShortcut(mediaApps, CarUiSettings.recentProjectionPackage, displayedPackage)
     val dockMusicPackage by rememberUpdatedState(displayedPackage)
     val displayedApp = musicApps.firstOrNull { it.packageName == displayedPackage }
@@ -497,7 +509,12 @@ private fun CarHomeContent(
                             }
                         }
                     } else if (!limits.nonMusicLists) {
-                        DockButton(Icons.Rounded.Settings, carString(R.string.car_settings), Color(0xFF8E8E93)) {
+                        DockButton(
+                            Icons.Rounded.Settings,
+                            carString(R.string.car_settings),
+                            Color(0xFF8E8E93),
+                            customIcon = { CarSettingsIcon(it) },
+                        ) {
                             MapController.cancelPendingFullscreen()
                             CarReceiverUi.showDestination(null)
                             selectProjection(null)
@@ -790,23 +807,249 @@ private fun DockButton(
     color: Color,
     /** 当前 App 的图标（2026-10-31）；为 null 时退回内置矢量图标。 */
     bitmap: android.graphics.Bitmap? = null,
+    customIcon: (@Composable (Modifier) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     DockAction(onClick = onClick) { press ->
-        if (bitmap != null) {
-            Image(bitmap.asImageBitmap(), label,
-                modifier = press.size(DockIconSize),
-                contentScale = ContentScale.Fit)
-        } else {
-            Box(
-                modifier = press.size(DockIconSize)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(color),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, label, tint = White, modifier = Modifier.size(25.dp))
+        when {
+            customIcon != null -> customIcon(press.size(DockIconSize))
+            bitmap != null -> {
+                Image(bitmap.asImageBitmap(), label,
+                    modifier = press.size(DockIconSize),
+                    contentScale = ContentScale.Fit)
+            }
+            else -> {
+                Box(
+                    modifier = press.size(DockIconSize)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(color),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, label, tint = White, modifier = Modifier.size(25.dp))
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun CarSettingsIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val pi = PI.toFloat()
+        val minSide = size.minDimension
+        val w = size.width
+        val h = size.height
+        val center = Offset(w / 2f, h / 2f)
+        val corner = CornerRadius(minSide * 0.26f, minSide * 0.26f)
+        val hairline = max(1f, minSide * 0.022f)
+
+        // 1. 拉丝钛灰/深银垂直渐变圆角底
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFBCC1C8),
+                    Color(0xFF90959C),
+                    Color(0xFF62676E)
+                ),
+                startY = 0f,
+                endY = h
+            ),
+            cornerRadius = corner
+        )
+
+        // 底部轻微暗角
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.20f)),
+                startY = h * 0.55f,
+                endY = h
+            ),
+            cornerRadius = corner
+        )
+
+        // 顶部 1px 高光细线
+        val topInset = minSide * 0.24f
+        drawLine(
+            color = Color.White.copy(alpha = 0.65f),
+            start = Offset(topInset, hairline * 0.5f),
+            end = Offset(w - topInset, hairline * 0.5f),
+            strokeWidth = hairline,
+            cap = StrokeCap.Round
+        )
+
+        // 内描边
+        val strokeInset = hairline * 0.5f
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.50f),
+                    Color.Transparent,
+                    Color.Black.copy(alpha = 0.45f)
+                ),
+                startY = 0f,
+                endY = h
+            ),
+            topLeft = Offset(strokeInset, strokeInset),
+            size = Size(w - hairline, h - hairline),
+            cornerRadius = CornerRadius(corner.x - strokeInset, corner.y - strokeInset),
+            style = Stroke(width = hairline)
+        )
+
+        // 2. 外圈双层齿轮（18 齿）
+        val gearR = minSide * 0.37f
+        val toothCount = 18
+        val step = 2f * pi / toothCount
+        val rootRatio = 0.82f
+        val rootHalf = step * 0.28f
+        val topHalf = step * 0.16f
+
+        fun buildGear(outerR: Float): Path {
+            val rootR = outerR * rootRatio
+            val path = Path()
+            for (i in 0 until toothCount) {
+                val base = i * step - pi / 2f
+                val aRootL = base - rootHalf
+                val aTopL = base - topHalf
+                val aTopR = base + topHalf
+                val aRootR = base + rootHalf
+
+                val rootL = Offset(center.x + cos(aRootL) * rootR, center.y + sin(aRootL) * rootR)
+                val topL = Offset(center.x + cos(aTopL) * outerR, center.y + sin(aTopL) * outerR)
+                val topR = Offset(center.x + cos(aTopR) * outerR, center.y + sin(aTopR) * outerR)
+                val rootRPoint = Offset(center.x + cos(aRootR) * rootR, center.y + sin(aRootR) * rootR)
+
+                if (i == 0) path.moveTo(rootL.x, rootL.y) else path.lineTo(rootL.x, rootL.y)
+                path.lineTo(topL.x, topL.y)
+                path.lineTo(topR.x, topR.y)
+                path.lineTo(rootRPoint.x, rootRPoint.y)
+            }
+            path.close()
+            return path
+        }
+
+        val outerGear = buildGear(gearR)
+        drawPath(
+            path = outerGear,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFFF2F4F7), Color(0xFFC0C5CC), Color(0xFF7A7F86)),
+                startY = center.y - gearR,
+                endY = center.y + gearR
+            )
+        )
+        drawPath(
+            path = outerGear,
+            color = Color.White.copy(alpha = 0.28f),
+            style = Stroke(width = hairline * 0.8f, join = StrokeJoin.Round)
+        )
+
+        val innerGear = buildGear(gearR * 0.88f)
+        drawPath(
+            path = innerGear,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF70757C), Color(0xFF3D4045)),
+                startY = center.y - gearR * 0.88f,
+                endY = center.y + gearR * 0.88f
+            )
+        )
+
+        drawCircle(
+            color = Color.Black.copy(alpha = 0.28f),
+            radius = gearR * 0.74f,
+            center = center,
+            style = Stroke(width = gearR * 0.06f)
+        )
+
+        // 3. 中间同心金属盘
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF6E737A), Color(0xFF464A50), Color(0xFF2B2E33)),
+                center = center,
+                radius = gearR * 0.74f
+            ),
+            radius = gearR * 0.72f,
+            center = center
+        )
+
+        // 3 条 120° 对称辐条
+        val spokeLen = gearR * 0.56f
+        val spokeWidth = gearR * 0.13f
+        for (i in 0 until 3) {
+            val angle = -pi / 2f + i * (2f * pi / 3f)
+            val end = Offset(center.x + cos(angle) * spokeLen, center.y + sin(angle) * spokeLen)
+            drawLine(
+                color = Color(0xFF303338),
+                start = center,
+                end = end,
+                strokeWidth = spokeWidth * 1.28f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFF3F5F8), Color(0xFFA0A5AC)),
+                    start = center,
+                    end = end
+                ),
+                start = center,
+                end = end,
+                strokeWidth = spokeWidth,
+                cap = StrokeCap.Round
+            )
+        }
+
+        // 同心金属圈
+        drawCircle(
+            brush = Brush.sweepGradient(
+                colors = listOf(
+                    Color(0xFFF6F8FA),
+                    Color(0xFF9DA3AA),
+                    Color(0xFFDDE1E6),
+                    Color(0xFF7C8189),
+                    Color(0xFFF6F8FA)
+                ),
+                center = center
+            ),
+            radius = gearR * 0.55f,
+            center = center,
+            style = Stroke(width = gearR * 0.10f)
+        )
+        drawCircle(
+            color = Color.Black.copy(alpha = 0.35f),
+            radius = gearR * 0.50f,
+            center = center,
+            style = Stroke(width = hairline * 0.7f)
+        )
+
+        // 4. 中心深色轴孔 + 高光环
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF35393F), Color(0xFF121417)),
+                center = center,
+                radius = gearR * 0.19f
+            ),
+            radius = gearR * 0.18f,
+            center = center
+        )
+        drawCircle(
+            brush = Brush.sweepGradient(
+                colors = listOf(
+                    Color(0xFFFFFFFF),
+                    Color(0x66FFFFFF),
+                    Color(0x33FFFFFF),
+                    Color(0x66FFFFFF),
+                    Color(0xFFFFFFFF)
+                ),
+                center = center
+            ),
+            radius = gearR * 0.21f,
+            center = center,
+            style = Stroke(width = gearR * 0.045f)
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.22f),
+            radius = gearR * 0.115f,
+            center = Offset(center.x - gearR * 0.03f, center.y - gearR * 0.04f),
+            style = Stroke(width = hairline * 0.7f)
+        )
     }
 }
 

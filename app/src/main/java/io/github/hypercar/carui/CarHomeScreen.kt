@@ -39,10 +39,12 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -677,9 +679,9 @@ private fun CarDockStatus(horizontal: Boolean) {
             ?.let(::updateBattery)
         onDispose { context.unregisterReceiver(receiver) }
     }
-    // **蜂窝信号**（2026-10-31）：Dock 顶部只显示「信号柱 + 制式(4G/5G)」，不显示 Wi-Fi。
-    // 电平与制式都靠 Shizuku 读 telephony.registry，避开 READ_PHONE_STATE 权限。
-    var signal by remember { mutableStateOf(DockSignal.Unavailable) }
+    // **双卡蜂窝信号**（2026-12-25）：Dock 顶部显示双卡制式徽标(5G/4G)+信号柱、电量进度条与充电状态。
+    // 电平与制式都靠 Shizuku/Root 读 telephony.registry，避开 READ_PHONE_STATE 权限。
+    var signals by remember { mutableStateOf(listOf(DockSignal.Unavailable)) }
     LaunchedEffect(Unit) {
         while (true) {
             val grant = ShizukuTools.currentGrant
@@ -687,28 +689,192 @@ private fun CarDockStatus(horizontal: Boolean) {
             val sample = if (grant == null && !useRoot) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val result = runCatching {
                     ShizukuTools.exec(
-                        "dumpsys telephony.registry | grep -m 4 -E 'mSignalStrength|mNetworkType'", 4_000)
+                        "dumpsys telephony.registry | grep -m 12 -E 'Phone Id=|mSignalStrength|mNetworkType|mDataConnectionState'", 4_000)
                 }.getOrNull()
-                parseDockSignal(result?.out.orEmpty())
+                parseDockSignals(result?.out.orEmpty())
             }
             val valid = if (useRoot) io.github.hypercar.wired.WiredRootShell.isReady else grant === ShizukuTools.currentGrant
-            signal = sample?.takeIf { valid } ?: DockSignal.Unavailable
+            signals = sample?.takeIf { valid } ?: listOf(DockSignal.Unavailable)
             delay(15_000)
         }
     }
-    DockStatusIndicators(horizontal, time, signal, battery, charging)
+    DockStatusIndicators(horizontal, time, signals, battery, charging)
 }
 
 @Composable
-private fun DockStatusIndicators(horizontal: Boolean, time: String, signal: DockSignal, battery: Int, charging: Boolean) {
-    Text(time, color = CarInk, fontSize = 25.sp, fontWeight = FontWeight.Medium)
-    // Centre the common two-digit readout on the launcher column. Leave room on the
-    // trailing side for the third digit without shifting the icons or labels.
-    val item = if (horizontal) Modifier else Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp)
-    Spacer(Modifier.size(6.dp))
-    NetworkIndicator(item, signal)
-    Spacer(Modifier.size(6.dp))
-    BatteryIndicator(item, battery, charging)
+private fun DockStatusIndicators(
+    horizontal: Boolean,
+    time: String,
+    signals: List<DockSignal>,
+    battery: Int,
+    charging: Boolean,
+) {
+    if (horizontal) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = time,
+                color = CarInk,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            DualSimSignalRow(signals = signals, horizontal = true)
+            CarBatteryStatus(battery = battery, charging = charging, horizontal = true)
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                text = time,
+                color = CarInk,
+                fontSize = 20.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            DualSimSignalRow(signals = signals, horizontal = false)
+            CarBatteryStatus(battery = battery, charging = charging, horizontal = false)
+        }
+    }
+}
+
+@Composable
+private fun DualSimSignalRow(signals: List<DockSignal>, horizontal: Boolean) {
+    if (signals.isEmpty()) return
+    val ink = CarInk
+    val barHeights = listOf(4.dp, 6.5.dp, 9.dp, 11.5.dp)
+    val hasExplicitData = signals.any { it.dataActive }
+
+    Row(
+        modifier = Modifier.wrapContentWidth(),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(
+            space = if (horizontal) 6.dp else 5.dp,
+            alignment = Alignment.CenterHorizontally,
+        ),
+    ) {
+        signals.take(2).forEachIndexed { index, signal ->
+            val isDataCard = if (hasExplicitData) signal.dataActive else index == 0
+            val level = signal.level.coerceIn(0, 4)
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (signal.label.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (isDataCard) Color(0xFF0A84FF) else Color(0xFF30D158))
+                            .padding(horizontal = 3.5.dp, vertical = 0.5.dp),
+                    ) {
+                        Text(
+                            text = signal.label,
+                            color = White,
+                            fontSize = 7.5.sp,
+                            lineHeight = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.height(11.5.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+                ) {
+                    for (i in 0 until 4) {
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .height(barHeights[i])
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(if (i < level) ink else ink.copy(alpha = 0.25f)),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CarBatteryStatus(battery: Int, charging: Boolean, horizontal: Boolean) {
+    val pct = battery.coerceIn(0, 100)
+    val dark = CarDark
+    val ink = CarInk
+    val fillColor = dockBatteryColor(pct, charging, dark)
+
+    val bar: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .width(if (horizontal) 42.dp else 52.dp)
+                .height(if (horizontal) 6.dp else 7.dp)
+                .clip(RoundedCornerShape(50))
+                .background(ink.copy(alpha = 0.18f)),
+        ) {
+            if (pct > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(pct / 100f)
+                        .clip(RoundedCornerShape(50))
+                        .background(fillColor),
+                )
+            }
+        }
+    }
+
+    val label: @Composable () -> Unit = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+        ) {
+            if (charging) {
+                Icon(
+                    imageVector = Icons.Rounded.Bolt,
+                    contentDescription = null,
+                    tint = Color(0xFF30D158),
+                    modifier = Modifier.size(11.dp),
+                )
+            }
+            Text(
+                text = "$pct%",
+                color = ink,
+                fontSize = 11.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+    }
+
+    if (horizontal) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            bar()
+            label()
+        }
+    } else {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.5.dp),
+        ) {
+            bar()
+            label()
+        }
+    }
 }
 
 @Composable
@@ -832,223 +998,91 @@ private fun DockButton(
     }
 }
 
+/**
+ * 极简 CarPlay 风格设置图标：
+ * 钛灰渐变圆角矩形底 + 单一 8 齿实心银白齿轮 + 圆形中孔。
+ */
 @Composable
 private fun CarSettingsIcon(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val pi = PI.toFloat()
-        val minSide = size.minDimension
-        val w = size.width
-        val h = size.height
-        val center = Offset(w / 2f, h / 2f)
-        val corner = CornerRadius(minSide * 0.26f, minSide * 0.26f)
-        val hairline = max(1f, minSide * 0.022f)
+        val side = size.minDimension
+        val corner = CornerRadius(side * 0.26f)
 
-        // 1. 拉丝钛灰/深银垂直渐变圆角底
+        // 1. 圆角矩形钛灰渐变底 + 顶部微弱高光
         drawRoundRect(
             brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFFBCC1C8),
-                    Color(0xFF90959C),
-                    Color(0xFF62676E)
-                ),
+                colors = listOf(Color(0xFF8C9199), Color(0xFF5A5E66)),
+            ),
+            size = size,
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(White.copy(alpha = 0.22f), Color.Transparent),
                 startY = 0f,
-                endY = h
+                endY = side * 0.6f,
             ),
-            cornerRadius = corner
+            size = size,
+            cornerRadius = corner,
         )
 
-        // 底部轻微暗角
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.20f)),
-                startY = h * 0.55f,
-                endY = h
-            ),
-            cornerRadius = corner
-        )
+        // 2. 8 齿实心银白齿轮
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val rTip = side * 0.375f
+        val rRoot = side * 0.285f
+        val rHole = side * 0.11f
+        val teeth = 8
+        val sector = (2.0 * PI / teeth).toFloat()
+        val tipHalf = sector * 0.15f
+        val baseHalf = sector * 0.27f
+        val steps = 6
 
-        // 顶部 1px 高光细线
-        val topInset = minSide * 0.24f
-        drawLine(
-            color = Color.White.copy(alpha = 0.65f),
-            start = Offset(topInset, hairline * 0.5f),
-            end = Offset(w - topInset, hairline * 0.5f),
-            strokeWidth = hairline,
-            cap = StrokeCap.Round
-        )
+        fun polar(r: Float, a: Float) = Offset(cx + r * cos(a), cy + r * sin(a))
 
-        // 内描边
-        val strokeInset = hairline * 0.5f
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.50f),
-                    Color.Transparent,
-                    Color.Black.copy(alpha = 0.45f)
-                ),
-                startY = 0f,
-                endY = h
-            ),
-            topLeft = Offset(strokeInset, strokeInset),
-            size = Size(w - hairline, h - hairline),
-            cornerRadius = CornerRadius(corner.x - strokeInset, corner.y - strokeInset),
-            style = Stroke(width = hairline)
-        )
-
-        // 2. 外圈双层齿轮（18 齿）
-        val gearR = minSide * 0.37f
-        val toothCount = 18
-        val step = 2f * pi / toothCount
-        val rootRatio = 0.82f
-        val rootHalf = step * 0.28f
-        val topHalf = step * 0.16f
-
-        fun buildGear(outerR: Float): Path {
-            val rootR = outerR * rootRatio
-            val path = Path()
-            for (i in 0 until toothCount) {
-                val base = i * step - pi / 2f
-                val aRootL = base - rootHalf
-                val aTopL = base - topHalf
-                val aTopR = base + topHalf
-                val aRootR = base + rootHalf
-
-                val rootL = Offset(center.x + cos(aRootL) * rootR, center.y + sin(aRootL) * rootR)
-                val topL = Offset(center.x + cos(aTopL) * outerR, center.y + sin(aTopL) * outerR)
-                val topR = Offset(center.x + cos(aTopR) * outerR, center.y + sin(aTopR) * outerR)
-                val rootRPoint = Offset(center.x + cos(aRootR) * rootR, center.y + sin(aRootR) * rootR)
-
-                if (i == 0) path.moveTo(rootL.x, rootL.y) else path.lineTo(rootL.x, rootL.y)
-                path.lineTo(topL.x, topL.y)
-                path.lineTo(topR.x, topR.y)
-                path.lineTo(rootRPoint.x, rootRPoint.y)
+        val path = Path()
+        for (i in 0 until teeth) {
+            val c = i * sector
+            val pRootStart = polar(rRoot, c - baseHalf)
+            if (i == 0) path.moveTo(pRootStart.x, pRootStart.y) else path.lineTo(pRootStart.x, pRootStart.y)
+            val pTipStart = polar(rTip, c - tipHalf)
+            path.lineTo(pTipStart.x, pTipStart.y)
+            for (s in 1..steps) {
+                val a = (c - tipHalf) + (2f * tipHalf) * s.toFloat() / steps
+                val p = polar(rTip, a)
+                path.lineTo(p.x, p.y)
             }
-            path.close()
-            return path
+            val pRootEnd = polar(rRoot, c + baseHalf)
+            path.lineTo(pRootEnd.x, pRootEnd.y)
+            val nextStart = c + sector - baseHalf
+            val from = c + baseHalf
+            for (s in 1..steps) {
+                val a = from + (nextStart - from) * s.toFloat() / steps
+                val p = polar(rRoot, a)
+                path.lineTo(p.x, p.y)
+            }
         }
+        path.close()
+        path.addOval(Rect(cx - rHole, cy - rHole, cx + rHole, cy + rHole))
+        path.fillType = PathFillType.EvenOdd
 
-        val outerGear = buildGear(gearR)
-        drawPath(
-            path = outerGear,
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFF2F4F7), Color(0xFFC0C5CC), Color(0xFF7A7F86)),
-                startY = center.y - gearR,
-                endY = center.y + gearR
-            )
-        )
-        drawPath(
-            path = outerGear,
-            color = Color.White.copy(alpha = 0.28f),
-            style = Stroke(width = hairline * 0.8f, join = StrokeJoin.Round)
-        )
-
-        val innerGear = buildGear(gearR * 0.88f)
-        drawPath(
-            path = innerGear,
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF70757C), Color(0xFF3D4045)),
-                startY = center.y - gearR * 0.88f,
-                endY = center.y + gearR * 0.88f
-            )
-        )
-
-        drawCircle(
-            color = Color.Black.copy(alpha = 0.28f),
-            radius = gearR * 0.74f,
-            center = center,
-            style = Stroke(width = gearR * 0.06f)
-        )
-
-        // 3. 中间同心金属盘
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF6E737A), Color(0xFF464A50), Color(0xFF2B2E33)),
-                center = center,
-                radius = gearR * 0.74f
-            ),
-            radius = gearR * 0.72f,
-            center = center
-        )
-
-        // 3 条 120° 对称辐条
-        val spokeLen = gearR * 0.56f
-        val spokeWidth = gearR * 0.13f
-        for (i in 0 until 3) {
-            val angle = -pi / 2f + i * (2f * pi / 3f)
-            val end = Offset(center.x + cos(angle) * spokeLen, center.y + sin(angle) * spokeLen)
-            drawLine(
-                color = Color(0xFF303338),
-                start = center,
-                end = end,
-                strokeWidth = spokeWidth * 1.28f,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFF3F5F8), Color(0xFFA0A5AC)),
-                    start = center,
-                    end = end
-                ),
-                start = center,
-                end = end,
-                strokeWidth = spokeWidth,
-                cap = StrokeCap.Round
-            )
+        // 轻微投影 + 银白齿轮本体 + 极细内孔描边
+        translate(top = side * 0.015f) {
+            drawPath(path = path, color = Color(0x33000000))
         }
-
-        // 同心金属圈
-        drawCircle(
-            brush = Brush.sweepGradient(
-                colors = listOf(
-                    Color(0xFFF6F8FA),
-                    Color(0xFF9DA3AA),
-                    Color(0xFFDDE1E6),
-                    Color(0xFF7C8189),
-                    Color(0xFFF6F8FA)
-                ),
-                center = center
+        drawPath(
+            path = path,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFFFBFCFE), Color(0xFFD9DEE5)),
+                startY = cy - rTip,
+                endY = cy + rTip,
             ),
-            radius = gearR * 0.55f,
-            center = center,
-            style = Stroke(width = gearR * 0.10f)
         )
         drawCircle(
-            color = Color.Black.copy(alpha = 0.35f),
-            radius = gearR * 0.50f,
-            center = center,
-            style = Stroke(width = hairline * 0.7f)
-        )
-
-        // 4. 中心深色轴孔 + 高光环
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF35393F), Color(0xFF121417)),
-                center = center,
-                radius = gearR * 0.19f
-            ),
-            radius = gearR * 0.18f,
-            center = center
-        )
-        drawCircle(
-            brush = Brush.sweepGradient(
-                colors = listOf(
-                    Color(0xFFFFFFFF),
-                    Color(0x66FFFFFF),
-                    Color(0x33FFFFFF),
-                    Color(0x66FFFFFF),
-                    Color(0xFFFFFFFF)
-                ),
-                center = center
-            ),
-            radius = gearR * 0.21f,
-            center = center,
-            style = Stroke(width = gearR * 0.045f)
-        )
-        drawCircle(
-            color = Color.White.copy(alpha = 0.22f),
-            radius = gearR * 0.115f,
-            center = Offset(center.x - gearR * 0.03f, center.y - gearR * 0.04f),
-            style = Stroke(width = hairline * 0.7f)
+            color = Color(0x2E0B1B2B),
+            radius = rHole,
+            center = Offset(cx, cy),
+            style = Stroke(width = 0.75.dp.toPx()),
         )
     }
 }

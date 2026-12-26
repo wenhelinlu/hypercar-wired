@@ -4,9 +4,9 @@
 
 **简体中文** · [English (Upstream)](README.en.md) · [反馈问题](https://github.com/wenhelinlu/hypercar-wired/issues) · [配套内核/守护进程仓库](https://github.com/wenhelinlu/carplay-usb-bridge) · [使用与开发文档](docs/README.md)
 
-当前版本：**`v0.2.0.2`**（`versionCode=10807`） · 实测平台：**Redmi K90 Pro Max (`myron` / Android 17 / KernelSU)** + **2016 标致 308（Continental RCC `800×455@60`）**
+当前版本：**`v0.2.0.15`**（`versionCode=10820`） · 实测平台：**Redmi K90 Pro Max (`myron` / Android 17 / KernelSU)** + **2016 标致 308（Continental RCC `800×455@60`）**
 
-![HyperCar 自绘车机首页，左侧为应用栏，中间为地图，右侧为音乐播放卡片](docs/images/carui-home-redacted.png)
+![HyperCar Wired 车机实拍首页：左侧贴边曜石黑 Dock、高德导航分屏卡片与右侧音乐卡片](docs/images/carui-home.png)
 
 ## 本 Fork 核心特性
 
@@ -22,7 +22,10 @@
   - 方向盘上一曲 / 下一曲 / 播放 / 暂停有效，静音 → 解除静音音频可正常恢复
   - `carwith` 模式自动跳过重复的 `REMOTE_SUBMIX` 采集，避免视频双音/爆音
   - NCM IPv6 邻居发现自动触发 `ping6 -c 1 -W 1 ff02::1%usb0`（临时绕过策略路由 `pref 10500`）
-  - 连接后自动发送 `requestHostUi()`（尝试跳过车机灰屏占位）并隔离虚拟副屏启动标志
+  - 修复 `peugeot_rcc` `/info.modes` 抢屏约束，进车即出画（无灰黑屏），并全面隔离虚拟副屏启动（音乐/地图/投屏应用不弹出手机主屏）
+  - 导航期间切入全屏音乐或更多应用时，顶部居中常驻悬浮高德转向指引胶囊（点击直达全屏导航）
+  - 左侧 Dock 支持双卡制式徽标与信号柱、电量进度条与充电状态、极简金属质感设置图标
+  - 停止会话自动恢复手机原有方向锁；配合 `carplay-usb-bridge` `v0.1.9` 防 `dwc3_msm` 空指针重启与 UDC 抢占校验
 
 ### 2. 免 Shizuku 全量 Root 特权模式
 - 应用启动时通过 `WiredAudioHelper`（`uid=0`）自动附着 `WiredRootShell`（基于 `IActivityManager.getContentProviderExternal` + `pidfile` 防重）。
@@ -57,7 +60,9 @@
 
 ## 构建与 CI
 
-- GitHub Actions 工作流：**Build Wired USB Debug APK**（无需签名密钥，产物 `hypercar-wired-debug-apk`）
+- GitHub Actions 工作流：
+  - **Build & Release Wired USB Signed APK**（推送 `v0.2.*` 标签自动签名构建并发布 [GitHub Releases](https://github.com/wenhelinlu/hypercar-wired/releases)）
+  - **Build Wired USB Debug APK**（无需签名密钥，产物 `hypercar-wired-debug-apk`）
 - 本地构建依赖：JDK 17、Android SDK 35、NDK r27c、Rust 和 `cargo-ndk`
 
 ```powershell
@@ -218,16 +223,26 @@ P2P 组网、手机预览触控、车辆蓝牙音频和息屏续连仍需按仪�
 
 ## 界面示例
 
-<details>
-<summary>查看导航与音乐设置、车机主题和更多应用</summary>
+### 车机实拍（2016 标致 308 Continental RCC `800×455@60`）
 
-![自绘 UI 导航与音乐设置](docs/images/carui-settings.png)
+| 自绘首页（分屏导航 + 音乐卡片） | 高德地图全屏导航 |
+| :---: | :---: |
+| ![自绘首页](docs/images/carui-home.png) | ![全屏高德导航](docs/images/carui-nav-fullscreen.png) |
 
-![车机主题与壁纸](docs/images/carui-settings-theme.png)
+| 全屏音乐 + 顶部悬浮导航胶囊 | 更多应用 + 顶部悬浮导航胶囊 |
+| :---: | :---: |
+| ![全屏音乐与悬浮导航胶囊](docs/images/carui-music-nav-pill.png) | ![更多应用与悬浮导航胶囊](docs/images/carui-apps.png) |
 
-![更多应用](docs/images/carui-apps.png)
+### 手机端（Material 3 + Monet 动态壁纸取色）
 
-</details>
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/app-home-idle.jpg" width="200" alt="手机端主页（待机）" /><br /><sub>主页 · 待机</sub></td>
+    <td align="center"><img src="docs/images/app-home-running.jpg" width="200" alt="手机端主页（Root 运行中）" /><br /><sub>主页 · Root 运行中</sub></td>
+    <td align="center"><img src="docs/images/app-settings.jpg" width="200" alt="手机端设置页" /><br /><sub>设置</sub></td>
+    <td align="center"><img src="docs/images/app-about.jpg" width="200" alt="手机端关于页" /><br /><sub>关于（CarPlay 图标）</sub></td>
+  </tr>
+</table>
 
 ## 构建与开发
 

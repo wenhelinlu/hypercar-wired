@@ -6,9 +6,9 @@ HyperCar connects an Android phone to a wireless CarPlay head unit or a Yadea in
 
 [Website](https://hypercar.cc/) · [Download APK](https://github.com/fw867/hypercar/releases/latest) · [Wiki guide (Chinese)](https://github.com/fw867/hypercar/wiki) · [User and developer docs (Chinese)](docs/README.md) · [Validation results](docs/VALIDATION.md) · [Report an issue](https://github.com/fw867/hypercar/issues)
 
-![HyperCar home screen with the app dock on the left, map in the center and music controls on the right](docs/images/carui-home-redacted.png)
+![HyperCar Wired head-unit home screen with obsidian dock, Amap navigation split card, and music card](docs/images/carui-home.png)
 
-HyperCar home screen (v0.1.0.699) · Map replaced for privacy · [More screenshots](#interface-examples)
+HyperCar Wired home screen (`v0.2.0.15`, real photo on 2016 Peugeot 308 RCC `800×455@60`) · [More screenshots](#interface-examples)
 
 [Choose a source](#phone-requirements-and-projection-sources) · [Connect to CarPlay](#first-carplay-connection) · [Yadea setup](#yadea-instrument-cluster-projection) · [Cluster maps and HUD](#cluster-maps-and-hud) · [Calls and voice](#calls-and-voice)
 
@@ -150,16 +150,26 @@ If HyperCar cannot verify the Amap window, it skips capture to avoid using the p
 
 ## Interface examples
 
-<details>
-<summary>View navigation and music settings, themes and the app launcher</summary>
+### Head-Unit Photos (2016 Peugeot 308 RCC `800×455@60`)
 
-![Navigation and music settings](docs/images/carui-settings.png)
+| Self-Drawn Home (Split Map + Music) | Fullscreen Amap Navigation |
+| :---: | :---: |
+| ![Home](docs/images/carui-home.png) | ![Fullscreen Navigation](docs/images/carui-nav-fullscreen.png) |
 
-![Head unit theme and wallpaper](docs/images/carui-settings-theme.png)
+| Fullscreen Music + Floating Nav Pill | App Launcher + Floating Nav Pill |
+| :---: | :---: |
+| ![Music with Nav Pill](docs/images/carui-music-nav-pill.png) | ![More Apps](docs/images/carui-apps.png) |
 
-![More apps](docs/images/carui-apps.png)
+### Phone App (Material 3 + Monet Dynamic Color)
 
-</details>
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/app-home-idle.jpg" width="200" alt="Home (Idle)" /><br /><sub>Home · Idle</sub></td>
+    <td align="center"><img src="docs/images/app-home-running.jpg" width="200" alt="Home (Running)" /><br /><sub>Home · Root Active</sub></td>
+    <td align="center"><img src="docs/images/app-settings.jpg" width="200" alt="Settings" /><br /><sub>Settings</sub></td>
+    <td align="center"><img src="docs/images/app-about.jpg" width="200" alt="About" /><br /><sub>About</sub></td>
+  </tr>
+</table>
 
 ## Build and development
 

@@ -53,7 +53,7 @@ object WiredAudioHelper {
         run {
             val t0 = android.os.SystemClock.elapsedRealtime()
             val warmOwner = Binder()
-            val warmPfd = runCatching { capture.start(ctx, warmOwner, timedMedia = false) }.getOrNull()
+            val warmPfd = runCatching { capture.start(ctx, warmOwner, timedMedia = false, eagerRoute = false) }.getOrNull()
             val dt = android.os.SystemClock.elapsedRealtime() - t0
             runCatching { warmPfd?.close() }
             runCatching { capture.stop() }
@@ -70,7 +70,7 @@ object WiredAudioHelper {
             println("[audio-helper] client connected")
             shellBridge?.tryAttachAsync(ctx)
             val owner = Binder()
-            val pfd = capture.start(ctx, owner, timedMedia = false)
+            val pfd = capture.start(ctx, owner, timedMedia = false, eagerRoute = true)
             if (pfd == null) {
                 println("[audio-helper] ShellPlaybackAudio.start failed: ${capture.status}")
                 runCatching { client.close() }

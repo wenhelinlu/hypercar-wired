@@ -172,8 +172,7 @@ fun SettingsScreen(
     }
     val page = SettingsPage.entries.firstOrNull {
         it.name == pageName &&
-            (it != SettingsPage.Developer || developerMenuVisible) &&
-            (it != SettingsPage.VoiceAssistant || isSelfRenderedUi)
+            (it != SettingsPage.Developer || developerMenuVisible)
     } ?: SettingsPage.Main
     fun open(destination: SettingsPage) { pageName = destination.name }
     BackHandler(enabled = page != SettingsPage.Main && page != SettingsPage.HeadUnitPicker) { open(page.parent) }
@@ -214,10 +213,8 @@ fun SettingsScreen(
                             SettingsMenuItem(stringResource(R.string.phone_my_head_unit), stringResource(R.string.phone_car_settings_summary), icon = Icons.Rounded.DirectionsCar) { open(SettingsPage.Car) }
                             HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
                             SettingsMenuItem(stringResource(R.string.phone_display_and_sound), stringResource(R.string.phone_display_settings_summary), icon = Icons.Rounded.Tune) { open(SettingsPage.Display) }
-                            if (isSelfRenderedUi) {
-                                HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
-                                SettingsMenuItem(stringResource(R.string.phone_voice_assistant), stringResource(R.string.phone_voice_assistant_summary), icon = Icons.Rounded.RecordVoiceOver) { open(SettingsPage.VoiceAssistant) }
-                            }
+                            HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
+                            SettingsMenuItem(stringResource(R.string.phone_voice_assistant), stringResource(R.string.phone_voice_assistant_summary), icon = Icons.Rounded.RecordVoiceOver) { open(SettingsPage.VoiceAssistant) }
                             HorizontalDivider(color = StrokeGlass.copy(alpha = 0.5f))
                             SettingsMenuItem(stringResource(R.string.phone_projection_apps), stringResource(R.string.phone_selected_apps_count, CarUiSettings.projectionPackages.size), icon = Icons.Rounded.Apps) {
                                 showProjectionApps = true

@@ -16,7 +16,7 @@ internal class PlaybackRouteLease(private val audio: AudioManager) {
     private var attempted = false
 
     fun acquire(): String {
-        if (attempted) return "media route recovery already attempted"
+        if (attempted) return reapply()
         attempted = true
         val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
         val strategies = AudioManager::class.java.getMethod("getAudioProductStrategies").invoke(null) as List<*>
@@ -31,6 +31,14 @@ internal class PlaybackRouteLease(private val audio: AudioManager) {
         strategy = selected // retain rollback information even if the setter throws after mutation
         val accepted = set.invoke(audio, selected, installed) == true
         return "media route recovery remote_submix accepted=$accepted previous=$previous"
+    }
+
+    /** Re-assert REMOTE_SUBMIX if Bluetooth re-claimed USAGE_MEDIA without overwriting saved [previous]. */
+    fun reapply(): String {
+        val selected = strategy ?: return "media route reapply skipped (no active strategy)"
+        if (installed.isEmpty()) return "media route reapply skipped (no target)"
+        val accepted = set.invoke(audio, selected, installed) == true
+        return "media route reapply remote_submix accepted=$accepted"
     }
 
     @Suppress("UNCHECKED_CAST")

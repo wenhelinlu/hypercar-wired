@@ -50,39 +50,70 @@ class ShellPlaybackAudio {
         private var original = -1
         private var maximum = -1
         private var routeLease: PlaybackRouteLease? = null
-        private var routeAttempted = false
         private var released = false
         private fun isCaptureRoute() = (devices.invoke(audio, AudioManager.STREAM_MUSIC) as Int) == 0x8000
+
+        private fun ensureRoute(): String = runCatching {
+            val existing = routeLease
+            if (existing == null) {
+                val lease = PlaybackRouteLease(audio)
+                routeLease = lease
+                lease.acquire()
+            } else {
+                existing.reapply()
+            }
+        }.getOrElse { "media route recovery failed: ${it.cause?.message ?: it.message}" }
+
+        private fun unmuteAndMaximizeIfCaptureRoute(): String {
+            if (!isCaptureRoute()) return "remote_submix route not exclusive; phone volume unchanged"
+            val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val maxVol = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (original < 0) {
+                original = before
+                maximum = maxVol
+            }
+            val wasMuted = audio.isStreamMute(AudioManager.STREAM_MUSIC)
+            if (wasMuted) {
+                runCatching { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0) }
+            }
+            if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) < maxVol) {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, maxVol, 0)
+            }
+            return "remote_submix volume $before → ${audio.getStreamVolume(AudioManager.STREAM_MUSIC)}/$maxVol" +
+                if (wasMuted) " (unmuted)" else ""
+        }
 
         @Synchronized fun inspect(silent: Boolean): String {
             if (released) return "capture released"
             val mask = devices.invoke(audio, AudioManager.STREAM_MUSIC) as Int
             val active = audio.isMusicActive
-            val recovery = if (silent && active && mask != 0x8000 && !routeAttempted) {
-                routeAttempted = true
-                runCatching {
-                    val lease = PlaybackRouteLease(audio)
-                    routeLease = lease
-                    lease.acquire()
-                }.getOrElse { "media route recovery failed: ${it.cause?.message ?: it.message}" }
+            val recovery = if (silent && active && mask != 0x8000) {
+                val routeNote = ensureRoute()
+                val volNote = if (isCaptureRoute()) " ${unmuteAndMaximizeIfCaptureRoute()}" else ""
+                "$routeNote$volNote"
             } else ""
-            // Playback can change the route after the one-second startup check has finished.
-            if (silent && active && original < 0 && isCaptureRoute()) acquire()
-            return "route=0x${mask.toString(16)} active=$active muted=${audio.isStreamMute(AudioManager.STREAM_MUSIC)} volume=${audio.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)} silent=$silent $recovery"
+            // Playback can change the route or mute state after the startup check has finished.
+            val mutedNow = audio.isStreamMute(AudioManager.STREAM_MUSIC)
+            val volNow = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val volRecovery = if (silent && active && isCaptureRoute() &&
+                (original < 0 || mutedNow || volNow == 0)
+            ) {
+                " ${unmuteAndMaximizeIfCaptureRoute()}"
+            } else ""
+            val finalMask = devices.invoke(audio, AudioManager.STREAM_MUSIC) as Int
+            return "route=0x${finalMask.toString(16)} active=$active muted=${audio.isStreamMute(AudioManager.STREAM_MUSIC)} volume=${audio.getStreamVolume(AudioManager.STREAM_MUSIC)}/${audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)} silent=$silent $recovery$volRecovery"
         }
 
-        @Synchronized fun acquire(): String {
+        @Synchronized fun acquire(eagerRoute: Boolean = false): String {
             if (released) return "capture released"
+            val routeNote = if (eagerRoute && !isCaptureRoute()) "${ensureRoute()}; " else ""
             repeat(50) {
                 if (isCaptureRoute()) {
-                    original = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-                    maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, maximum, 0)
-                    return "remote_submix volume $original → ${audio.getStreamVolume(AudioManager.STREAM_MUSIC)}/$maximum"
+                    return "$routeNote${unmuteAndMaximizeIfCaptureRoute()}"
                 }
                 android.os.SystemClock.sleep(20)
             }
-            return "remote_submix route not exclusive; phone volume unchanged"
+            return "${routeNote}remote_submix route not exclusive; phone volume unchanged"
         }
 
         @Synchronized fun release() {
@@ -102,7 +133,12 @@ class ShellPlaybackAudio {
     @Synchronized
     // REMOTE_SUBMIX (8) is hidden from the SDK; this service records as shell UID.
     @android.annotation.SuppressLint("MissingPermission", "WrongConstant")
-    fun start(context: Context, owner: IBinder, timedMedia: Boolean = false): ParcelFileDescriptor? {
+    fun start(
+        context: Context,
+        owner: IBinder,
+        timedMedia: Boolean = false,
+        eagerRoute: Boolean = false,
+    ): ParcelFileDescriptor? {
         stop()
         var recorder: AudioRecord? = null
         var media: PlaybackMediaRecorder? = null
@@ -126,7 +162,7 @@ class ShellPlaybackAudio {
             check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "not recording" }
             val captureVolume = CaptureVolume(context)
             volume = captureVolume
-            val volumeStatus = captureVolume.acquire()
+            val volumeStatus = captureVolume.acquire(eagerRoute = eagerRoute)
             android.util.Log.i("HyperCar", "CARUI-AUDIO: $volumeStatus")
             val descriptors = ParcelFileDescriptor.createPipe()
             pipe = descriptors
@@ -157,7 +193,8 @@ class ShellPlaybackAudio {
                             check(count > 0) { "AudioRecord.read=$count" }
                             if (!nonzero) nonzero = (0 until count).any { bytes[it].toInt() != 0 }
                             val now = android.os.SystemClock.elapsedRealtime()
-                            if (now - lastInspect >= 5_000) {
+                            val inspectIntervalMs = if (!nonzero) 1_500L else 5_000L
+                            if (now - lastInspect >= inspectIntervalMs) {
                                 val detail = runCatching { current.volume.inspect(!nonzero) }
                                     .getOrElse { "route inspection failed: ${it.cause?.message ?: it.message}" }
                                 status = "capturing 48000Hz stereo PCM16; $detail"

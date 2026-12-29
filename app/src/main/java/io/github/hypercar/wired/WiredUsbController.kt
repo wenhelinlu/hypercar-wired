@@ -255,6 +255,10 @@ object WiredUsbController {
         _state.value = _state.value.copy(running = false, busy = false, phase = "已停止", lastLog = "会话已停止")
         val home = privateHome
         privateHome = null
+        CarUiCaster.wiredUiRunning = false
+        home?.context?.applicationContext?.let {
+            io.github.hypercar.carui.MusicNotificationListener.sync(it)
+        }
         Thread({
             runCatching { kotlinx.coroutines.runBlocking { MapPreview.release() } }
         }, "wired-map-release").apply {
@@ -816,6 +820,8 @@ object WiredUsbController {
                                 CarUiCaster.setPlanForWired(VIDEO_WIDTH, VIDEO_HEIGHT)
                                 val pres = CarHomePresentation.open(appCtx, surface, VIDEO_WIDTH, VIDEO_HEIGHT, UI_DPI)
                                 privateHome = pres
+                                CarUiCaster.wiredUiRunning = true
+                                io.github.hypercar.carui.MusicNotificationListener.sync(appCtx, forceLog = true)
                                 caster.setPushing(true)
                                 caster.requestSyncFrame()
                                 Thread({

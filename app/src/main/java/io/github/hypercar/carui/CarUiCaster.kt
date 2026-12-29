@@ -78,6 +78,9 @@ object CarUiCaster {
     @Volatile
     var running: Boolean = false
         private set
+    @Volatile
+    internal var wiredUiRunning: Boolean = false
+    internal val isUiActive: Boolean get() = running || wiredUiRunning
     @Volatile internal var videoEncoding: VideoEncodingSelection? = null
         private set
 

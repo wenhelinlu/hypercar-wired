@@ -789,7 +789,11 @@ object MusicBridge {
         }
     }
 
-    private suspend fun launchMusicApp(ctx: android.content.Context, pkg: String): String {
+    private suspend fun launchMusicApp(
+        ctx: android.content.Context,
+        pkg: String,
+        allowForegroundFallback: Boolean = true,
+    ): String {
         val intent = runCatching { ctx.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
             ?: return "no-launch-intent"
         val comp = intent.component
@@ -802,8 +806,9 @@ object MusicBridge {
                         "am start -n ${comp.flattenToShortString()} --display $dId --windowingMode 1 -f 0x18000000", 8_000)
                 }.getOrNull()
                 if (r != null && r.ok) return "display-$dId"
-                HyperCarRepo.log("MUSIC: 虚显 $dId 启动失败（${r?.err?.take(80)}），回退普通启动")
+                HyperCarRepo.log("MUSIC: 虚显 $dId 启动失败（${r?.err?.take(80)}）")
             }
+            if (!allowForegroundFallback) return "idle-display-unavailable"
             // ② 虚显不可用 → 退回普通 am start（会短暂跳到前台）
             val r = runCatching {
                 io.github.hypercar.shizuku.ShizukuTools.exec(
@@ -811,6 +816,7 @@ object MusicBridge {
             }.getOrNull()
             if (r != null && r.ok) return "am-start-ok(前台)"
         }
+        if (!allowForegroundFallback) return "shell-not-ready"
         return runCatching {
             ctx.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             "activity-ok(前台)"
@@ -1100,12 +1106,14 @@ object MusicBridge {
         val intent = if (launchOnPhone) context.packageManager.getLaunchIntentForPackage(packageName) else null
         val component = intent?.component
         if (component != null && ShizukuTools.isReady) {
-            // 走 shell 拉起：MIUI 对后台 startActivity 会弹「是否允许启动」确认页，
-            // 车机上点一下切歌不该把手机前台让给系统确认框。
-            val cmd = "am start -n ${component.flattenToShortString()} --display 0"
+            // 优先在不可见音乐虚显上静默拉起播放器，避免抢占手机主屏前台（display 0）。
+            val appCtx = context.applicationContext
             launchScope.launch {
                 if (packageSwitchRevision.get() == switchRevision) {
-                    runCatching { ShizukuTools.exec(cmd, 4_000) { packageSwitchRevision.get() == switchRevision } }
+                    val res = runCatching {
+                        launchMusicApp(appCtx, packageName, allowForegroundFallback = false)
+                    }.getOrElse { "err:${it.javaClass.simpleName}" }
+                    HyperCarRepo.log("MUSIC: 虚显拉起 $packageName -> $res")
                 }
             }
         } else if (intent != null) {

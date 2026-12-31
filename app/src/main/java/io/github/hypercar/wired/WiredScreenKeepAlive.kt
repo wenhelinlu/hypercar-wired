@@ -224,7 +224,6 @@ internal object WiredScreenKeepAlive {
                                 mainHandler.post {
                                     CarHomeWindow.current?.let { win ->
                                         if (win === mounted && isSessionActive()) {
-                                            win.root.invalidate()
                                             win.refreshFrame()
                                         }
                                     }

@@ -1146,7 +1146,7 @@ private fun MapCard(
         } else if (provider?.needsNightShade(receiver.effectiveMapNight) == true) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .25f)))
         }
-        guidance?.takeIf { (status == null || pausedForLock) && it.state == 1 }?.let { guidance ->
+        guidance?.takeIf { pausedForLock && it.state == 1 }?.let { guidance ->
             MapGuidanceOverlay(guidance, Modifier.fillMaxSize())
         }
         val message = when (lockState) {

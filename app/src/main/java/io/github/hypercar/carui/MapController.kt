@@ -307,7 +307,7 @@ object MapController {
         val launched = if (targetDisplayId > 0 && io.github.hypercar.shizuku.ShizukuTools.isReady) {
             val cmd = if (provider == MapProvider.AMAP) {
                 val ucarUri = uri.replaceFirst("androidamap://", "amapuriucar://")
-                "am start --display $targetDisplayId --windowingMode 1 --activity-no-animation -f 0x18000000 -a com.ucar.intent.action.UCAR " +
+                "am start --display $targetDisplayId --windowingMode 1 --activity-no-animation --activity-single-top -a com.ucar.intent.action.UCAR " +
                     "-c com.ucar.intent.category.UCAR " +
                     "-n ${provider.packageName}/com.autonavi.map.activity.UcarSplashActivity " +
                     "--ez isUcarMode true --ei screenMode 1 --ei displayId $targetDisplayId " +
@@ -359,7 +359,7 @@ object MapController {
             if (targetDisplayId > 0 && io.github.hypercar.shizuku.ShizukuTools.isReady) {
                 val cmd = if (provider == MapProvider.AMAP) {
                     val ucarUri = uri.replaceFirst("androidamap://", "amapuriucar://")
-                    "am start --display $targetDisplayId --windowingMode 1 --activity-no-animation -f 0x18000000 -a com.ucar.intent.action.UCAR " +
+                    "am start --display $targetDisplayId --windowingMode 1 --activity-no-animation --activity-single-top -a com.ucar.intent.action.UCAR " +
                         "-c com.ucar.intent.category.UCAR " +
                         "-n ${provider.packageName}/com.autonavi.map.activity.UcarSplashActivity " +
                         "--ez isUcarMode true --ei screenMode 1 --ei displayId $targetDisplayId " +

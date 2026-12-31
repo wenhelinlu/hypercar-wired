@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,7 +69,6 @@ import kotlinx.coroutines.delay
 private val CommuteCardShape = RoundedCornerShape(18.dp)
 private val CommuteDateFormat = DateTimeFormatter.ofPattern("MM月dd日")
 private val ClockHourMinFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val ClockSecFormat = DateTimeFormatter.ofPattern("ss")
 private val ClockFullDateFormat = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
 
 /**
@@ -485,7 +485,7 @@ internal fun ClockDateCard(
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1_000L)
+            delay(10_000L)
             now = LocalDateTime.now()
         }
     }
@@ -510,8 +510,8 @@ internal fun ClockDateCard(
         DayOfWeek.SUNDAY -> "星期日"
     }
     val timeText = remember(now.hour, now.minute) { now.format(ClockHourMinFormat) }
-    val secText = now.format(ClockSecFormat)
     val dateText = remember(now.toLocalDate()) { now.format(ClockFullDateFormat) }
+    val lunarText = remember(now.toLocalDate()) { ChineseLunarFormatter.formatForDate(now.toLocalDate()) }
 
     Box(
         modifier
@@ -556,50 +556,48 @@ internal fun ClockDateCard(
                 )
             }
 
-            // Center giant clock & date.
-            Column(
+            // Center giant clock, solar date, and lunar date.
+            BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                val clockSize = when {
+                    maxWidth >= 320.dp -> 86.sp
+                    maxWidth >= 260.dp -> 76.sp
+                    else -> 66.sp
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = timeText,
                         color = ink,
-                        fontSize = 58.sp,
-                        lineHeight = 60.sp,
+                        fontSize = clockSize,
+                        lineHeight = clockSize,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
-                    Box(
-                        modifier = Modifier
-                            .padding(bottom = 10.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(CarAccent.copy(alpha = if (dark) 0.24f else 0.14f))
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                    ) {
+                    Text(
+                        text = "$dateText · $weekdayLabel",
+                        color = sub,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (lunarText.isNotEmpty()) {
                         Text(
-                            text = secText,
-                            color = CarAccent,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = lunarText,
+                            color = CarAccent.copy(alpha = if (dark) 0.90f else 0.85f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Text(
-                    text = "$dateText · $weekdayLabel",
-                    color = sub,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
 
             // Bottom contextual bar.

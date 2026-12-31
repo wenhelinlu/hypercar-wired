@@ -339,6 +339,42 @@ object MapController {
         return ok
     }
 
+    /** Launch a home/work/nearby POI shortcut strictly on the map virtual display. */
+    internal fun navigateShortcut(context: Context, target: CommuteTarget) {
+        val appCtx = context.applicationContext
+        scope.launch {
+            val provider = MapApps.selected(appCtx) ?: return@launch
+            val uri = CommuteCardPolicy.buildShortcutUri(provider, target)
+            var targetDisplayId = mapDisplayId.takeIf { it > 0 } ?: MapPreview.currentDisplayId.takeIf { it > 0 } ?: -1
+            if (targetDisplayId <= 0) {
+                requestEnter()
+                repeat(8) {
+                    if (targetDisplayId > 0) return@repeat
+                    kotlinx.coroutines.delay(100L)
+                    targetDisplayId = mapDisplayId.takeIf { it > 0 } ?: MapPreview.currentDisplayId.takeIf { it > 0 } ?: -1
+                }
+            }
+            var ok = false
+            if (targetDisplayId > 0 && io.github.hypercar.shizuku.ShizukuTools.isReady) {
+                val cmd = if (provider == MapProvider.AMAP) {
+                    val ucarUri = uri.replaceFirst("androidamap://", "amapuriucar://")
+                    "am start --display $targetDisplayId --windowingMode 1 -f 0x18000000 -a com.ucar.intent.action.UCAR " +
+                        "-c com.ucar.intent.category.UCAR " +
+                        "-n ${provider.packageName}/com.autonavi.map.activity.UcarSplashActivity " +
+                        "--ez isUcarMode true --ei screenMode 1 --ei displayId $targetDisplayId " +
+                        "--ez isUCarNaviUseVerticalScreenLayout false " +
+                        "-d ${io.github.hypercar.shizuku.shellQuote(ucarUri)}"
+                } else {
+                    "am start --display $targetDisplayId --windowingMode 1 -f 0x18000000 -a android.intent.action.VIEW " +
+                        "-p ${provider.packageName} -d ${io.github.hypercar.shizuku.shellQuote(uri)}"
+                }
+                ok = runCatching { io.github.hypercar.shizuku.ShizukuTools.exec(cmd).ok }.getOrDefault(false)
+            }
+            if (ok) requestEnter()
+            HyperCarRepo.log("CARUI-COMMUTE: shortcut=${target.id} provider=${provider.id} display=$targetDisplayId ok=$ok")
+        }
+    }
+
     @Volatile private var cachedAmapVoiceButton: Triple<Int, Int, Pair<Int, Int>>? = null
 
     /** Directly wake AMap's built-in voice assistant (小德) by tapping its voice button on the map virtual display. */

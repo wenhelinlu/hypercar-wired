@@ -158,10 +158,14 @@ private fun CarHomeContent(
     var apps by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var about by remember { mutableStateOf(false) }
+    var rightCardPage by remember { mutableStateOf(RightCardPage.MUSIC) }
     var selection by remember(receiver.session) { mutableStateOf<MediaProjectionSelection?>(null) }
     val presentedSelection = selection
     val projectedApp = presentedSelection?.app
     val projectionInMusicCard = presentedSelection?.inMusicCard == true
+    LaunchedEffect(projectionInMusicCard) {
+        if (projectionInMusicCard) rightCardPage = RightCardPage.MUSIC
+    }
     val context = LocalContext.current
     val dialer = remember(context) { context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }
     val launch = presentedSelection?.launch
@@ -606,22 +610,39 @@ private fun CarHomeContent(
                     HomeSplitRow(Modifier.weight(1f), safe.width, drivingArrangement.mapOnRight,
                         map = { modifier, interactive -> MapCard(modifier, limits.blockMapApp, interactive, guidance = navGuidance) },
                         music = { modifier ->
-                            MusicCard(music, musicCardApps, displayedPackage, musicLabel, musicIcon,
-                                modifier, musicPicker, ::openMusicPicker,
-                                onClosePicker = { musicPicker = false }, limits = limits, lightPhase = lightPhase,
-                                projectedApp = projectedApp.takeIf { projectionInMusicCard && projectionInteractive },
-                                projection = projection.takeIf { projectionInMusicCard && projectionInteractive },
-                                onCloseProjection = ::closeMusicCard,
-                                onExpandProjection = ::expandMusicCard,
-                                onOpenApp = displayedApp?.takeIf { !limits.blockMusicApp }?.let { app ->
-                                    { if (ownsMusicCard()) openMediaApp(app, inMusicCard = true) }
+                            RightCardDeck(
+                                page = rightCardPage,
+                                onPageChange = { rightCardPage = it },
+                                switcherVisible = !musicPicker && !projectionInMusicCard,
+                                modifier = modifier,
+                                musicContent = { cardMod ->
+                                    MusicCard(music, musicCardApps, displayedPackage, musicLabel, musicIcon,
+                                        cardMod, musicPicker, ::openMusicPicker,
+                                        onClosePicker = { musicPicker = false }, limits = limits, lightPhase = lightPhase,
+                                        projectedApp = projectedApp.takeIf { projectionInMusicCard && projectionInteractive },
+                                        projection = projection.takeIf { projectionInMusicCard && projectionInteractive },
+                                        onCloseProjection = ::closeMusicCard,
+                                        onExpandProjection = ::expandMusicCard,
+                                        onOpenApp = displayedApp?.takeIf { !limits.blockMusicApp }?.let { app ->
+                                            { if (ownsMusicCard()) openMediaApp(app, inMusicCard = true) }
+                                        },
+                                        onSelectApp = { app ->
+                                            if (ownsMusicCard()) {
+                                                if (ShortVideoApps.isSupported(app.packageName)) openMediaApp(app, inMusicCard = true)
+                                                else selectMusicSource(app)
+                                            }
+                                        })
                                 },
-                                onSelectApp = { app ->
-                                    if (ownsMusicCard()) {
-                                        if (ShortVideoApps.isSupported(app.packageName)) openMediaApp(app, inMusicCard = true)
-                                        else selectMusicSource(app)
-                                    }
-                                })
+                                commuteContent = { cardMod ->
+                                    CommuteSmartCard(
+                                        modifier = cardMod,
+                                        blocked = limits.blockMapApp,
+                                        navActive = navGuidance?.state == 1,
+                                        onOpenMap = { enterMap() },
+                                        onShortcut = { target -> MapController.navigateShortcut(context, target) },
+                                    )
+                                },
+                            )
                         },
                     )
                 }

@@ -522,6 +522,7 @@ object MusicBridge {
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private var permissionDenied = false
     private var resumePackage: String? = null
+    @Volatile private var pausedByWiredAudioTake = false
     @Volatile private var playbackEngine = 0L
     private val carConnected get() = playbackEngine != 0L
     private val musicDisplayConnected get() = carConnected || CarUiCaster.browserMusicActive || CarUiCaster.wiredUiRunning
@@ -571,6 +572,46 @@ object MusicBridge {
     private var autoPlayPending = false
     private var autoPlayDeadline = 0L
     @Volatile private var receiverAudioTake: (() -> Boolean)? = null
+
+    /** Wired CarPlay steering-wheel mute/unmute (changeModes audio Take/Release). */
+    internal fun onWiredAudioTake(taken: Boolean) = onMusicThread(wait = false) {
+        if (taken) {
+            val s = service
+            val sessions = runCatching {
+                s?.getSystemService(MediaSessionManager::class.java)?.getActiveSessions(
+                    ComponentName(s, MusicNotificationListener::class.java),
+                )
+            }.getOrNull().orEmpty()
+            val playingStates = listOf(
+                PlaybackState.STATE_PLAYING,
+                PlaybackState.STATE_BUFFERING,
+                PlaybackState.STATE_CONNECTING,
+            )
+            val playing = buildList {
+                addAll(sessions.filter { it.playbackState?.state in playingStates })
+                val c = controller
+                if (c != null && c.playbackState?.state in playingStates && none { it.packageName == c.packageName }) {
+                    add(c)
+                }
+            }
+            if (playing.isNotEmpty()) {
+                pausedByWiredAudioTake = true
+                playing.forEach { session ->
+                    runCatching { session.transportControls.pause() }
+                        .onFailure { HyperCarRepo.log("MUSIC: 静音暂停失败 ${it.message}") }
+                }
+                HyperCarRepo.log("MUSIC: 车机静音/夺取音频，已暂停 ${playing.joinToString { it.packageName }}")
+            }
+        } else if (pausedByWiredAudioTake) {
+            pausedByWiredAudioTake = false
+            val c = controller
+            if (c != null) {
+                runCatching { c.transportControls.play() }
+                    .onSuccess { HyperCarRepo.log("MUSIC: 车机取消静音，已恢复播放 ${c.packageName}") }
+                    .onFailure { HyperCarRepo.log("MUSIC: 取消静音恢复失败 ${it.message}") }
+            }
+        }
+    }
 
     /** A permanent receiver Take cancels pending connect autoplay, including a late audio-ready callback. */
     internal fun onReceiverAudioTake(context: Context, ticket: EngineCallbackGate.AudioTake, connected: () -> Boolean) {
@@ -635,6 +676,7 @@ object MusicBridge {
     }
 
     fun onCarConnected(owner: Long, attempt: Long, source: String) = onMusicThread {
+        pausedByWiredAudioTake = false
         if (playbackEngine != owner) {
             stopMediaHold()
             playbackEngine = owner
@@ -860,6 +902,7 @@ object MusicBridge {
         qishui.clear()
         lyrics.clear()
         stopMediaHold()
+        pausedByWiredAudioTake = false
         receiverAudioTake = null
         packageSwitchRevision.incrementAndGet()
         if (!carConnected) return@onMusicThread

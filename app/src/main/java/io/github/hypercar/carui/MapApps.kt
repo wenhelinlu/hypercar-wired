@@ -9,7 +9,7 @@ enum class MapPresentation(val mode: Int) { CARD(2), FULLSCREEN(1) }
 internal enum class AmapEntry { CAR_SPLASH, CAR_MAP, PHONE_LAUNCHER, PHONE_SPLASH }
 
 internal fun amapStartArguments(displayId: Int, presentation: MapPresentation, entry: AmapEntry): Array<String> {
-    val display = arrayOf("--display", displayId.toString())
+    val display = arrayOf("--display", displayId.toString(), "--windowingMode", "1", "--activity-no-animation")
     val pkg = "com.autonavi.minimap"
     val activity = "com.autonavi.map.activity."
     return when (entry) {

@@ -642,6 +642,15 @@ private fun CarHomeContent(
                                         onShortcut = { target -> MapController.navigateShortcut(context, target) },
                                     )
                                 },
+                                clockContent = { cardMod ->
+                                    ClockDateCard(
+                                        modifier = cardMod,
+                                        music = music,
+                                        navActive = navGuidance?.state == 1,
+                                        onOpenMusic = { rightCardPage = RightCardPage.MUSIC },
+                                        onOpenMap = { enterMap() },
+                                    )
+                                },
                             )
                         },
                     )

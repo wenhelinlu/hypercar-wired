@@ -39,6 +39,10 @@ object CarUiSettings {
         private set
     var autoRecordParking: Boolean by mutableStateOf(true)
         private set
+    internal var homePlace: SavedCommutePlace by mutableStateOf(SavedCommutePlace())
+        private set
+    internal var workPlace: SavedCommutePlace by mutableStateOf(SavedCommutePlace())
+        private set
     fun init(context: Context) {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -60,6 +64,29 @@ object CarUiSettings {
         messagePrivacyMode = p.getBoolean("msg_privacy_mode", false)
         messageAutoRead = p.getBoolean("msg_auto_read", false)
         autoRecordParking = p.getBoolean("auto_record_parking", true)
+        homePlace = loadPlace(p, "home_place")
+        workPlace = loadPlace(p, "work_place")
+    }
+
+    private fun loadPlace(p: android.content.SharedPreferences, prefix: String): SavedCommutePlace {
+        val name = p.getString("${prefix}_name", "").orEmpty()
+        val hasCoords = p.contains("${prefix}_lat") && p.contains("${prefix}_lon")
+        val lat = if (hasCoords) java.lang.Double.longBitsToDouble(p.getLong("${prefix}_lat", 0L)) else null
+        val lon = if (hasCoords) java.lang.Double.longBitsToDouble(p.getLong("${prefix}_lon", 0L)) else null
+        return SavedCommutePlace(name = name, latitude = lat, longitude = lon)
+    }
+
+    private fun savePlace(prefix: String, place: SavedCommutePlace) {
+        prefs?.edit()?.apply {
+            putString("${prefix}_name", place.name.trim())
+            if (place.hasCoordinates) {
+                putLong("${prefix}_lat", java.lang.Double.doubleToRawLongBits(place.latitude!!))
+                putLong("${prefix}_lon", java.lang.Double.doubleToRawLongBits(place.longitude!!))
+            } else {
+                remove("${prefix}_lat")
+                remove("${prefix}_lon")
+            }
+        }?.apply()
     }
 
     internal var homeMusicRatio by mutableStateOf<Float?>(null)
@@ -145,5 +172,21 @@ object CarUiSettings {
     fun updateAutoRecordParking(enabled: Boolean) {
         autoRecordParking = enabled
         prefs?.edit()?.putBoolean("auto_record_parking", enabled)?.apply()
+    }
+
+    internal fun updateHomePlace(place: SavedCommutePlace) {
+        homePlace = place
+        savePlace("home_place", place)
+    }
+
+    internal fun updateWorkPlace(place: SavedCommutePlace) {
+        workPlace = place
+        savePlace("work_place", place)
+    }
+
+    internal fun savedCommutePlace(target: CommuteTarget): SavedCommutePlace? = when (target) {
+        CommuteTarget.HOME -> homePlace.takeIf { it.isConfigured }
+        CommuteTarget.WORK -> workPlace.takeIf { it.isConfigured }
+        else -> null
     }
 }

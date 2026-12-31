@@ -1,6 +1,24 @@
 package io.github.hypercar.carui
 
-internal enum class RightCardPage { MUSIC, COMMUTE }
+internal enum class RightCardPage { MUSIC, COMMUTE, CLOCK }
+
+internal data class SavedCommutePlace(
+    val name: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+) {
+    val hasCoordinates: Boolean
+        get() = latitude != null &&
+            longitude != null &&
+            latitude.isFinite() &&
+            longitude.isFinite() &&
+            !(latitude == 0.0 && longitude == 0.0) &&
+            latitude in -90.0..90.0 &&
+            longitude in -180.0..180.0
+
+    val isConfigured: Boolean
+        get() = hasCoordinates || name.isNotBlank()
+}
 
 internal enum class CommuteTarget(
     val id: String,
@@ -27,7 +45,14 @@ internal object CommuteCardPolicy {
 
     fun nextPage(current: RightCardPage): RightCardPage = when (current) {
         RightCardPage.MUSIC -> RightCardPage.COMMUTE
+        RightCardPage.COMMUTE -> RightCardPage.CLOCK
+        RightCardPage.CLOCK -> RightCardPage.MUSIC
+    }
+
+    fun prevPage(current: RightCardPage): RightCardPage = when (current) {
+        RightCardPage.MUSIC -> RightCardPage.CLOCK
         RightCardPage.COMMUTE -> RightCardPage.MUSIC
+        RightCardPage.CLOCK -> RightCardPage.COMMUTE
     }
 
     fun pageFromVerticalDrag(
@@ -36,7 +61,11 @@ internal object CommuteCardPolicy {
         thresholdPx: Float,
     ): RightCardPage? {
         if (thresholdPx <= 0f) return null
-        return if (kotlin.math.abs(totalDyPx) >= thresholdPx) nextPage(current) else null
+        return when {
+            totalDyPx <= -thresholdPx -> nextPage(current)
+            totalDyPx >= thresholdPx -> prevPage(current)
+            else -> null
+        }
     }
 
     fun recommendForHour(hourOfDay: Int, isWeekend: Boolean = false): CommuteRecommendation {
@@ -70,25 +99,46 @@ internal object CommuteCardPolicy {
         }
     }
 
+    private fun encode(s: String): String =
+        java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
     fun buildShortcutUri(
         provider: MapProvider,
         target: CommuteTarget,
-        customAddress: String? = null,
+        savedPlace: SavedCommutePlace? = null,
     ): String {
-        val query = customAddress?.trim().takeUnless { it.isNullOrEmpty() } ?: target.keyword
-        val encoded = java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20")
-        return if (target.isNearbyPoi) {
-            when (provider) {
+        if (target.isNearbyPoi) {
+            val encoded = encode(target.keyword)
+            return when (provider) {
                 MapProvider.AMAP -> "androidamap://arroundpoi?sourceApplication=hypercar&keywords=$encoded&dev=0"
                 MapProvider.BAIDU -> "baidumap://map/place/nearby?query=$encoded&src=hypercar"
                 MapProvider.GOOGLE -> "geo:0,0?q=$encoded"
             }
-        } else {
-            when (provider) {
+        }
+        if (savedPlace != null && savedPlace.hasCoordinates) {
+            val lat = savedPlace.latitude!!
+            val lon = savedPlace.longitude!!
+            val dname = encode(savedPlace.name.trim().ifBlank { target.keyword })
+            return when (provider) {
+                MapProvider.AMAP -> "androidamap://route/plan/?sourceApplication=hypercar&dlat=$lat&dlon=$lon&dname=$dname&dev=0&t=0"
+                MapProvider.BAIDU -> "baidumap://map/direction?destination=$lat,$lon&mode=driving&src=hypercar"
+                MapProvider.GOOGLE -> "google.navigation:q=$lat,$lon"
+            }
+        }
+        if (savedPlace != null && savedPlace.name.isNotBlank()) {
+            val encoded = encode(savedPlace.name.trim())
+            return when (provider) {
                 MapProvider.AMAP -> "androidamap://keywordNavi?sourceApplication=hypercar&keyword=$encoded&style=2"
                 MapProvider.BAIDU -> "baidumap://map/navi?query=$encoded&src=hypercar"
                 MapProvider.GOOGLE -> "google.navigation:q=$encoded"
             }
+        }
+        val destType = if (target == CommuteTarget.HOME) "home" else "company"
+        val encoded = encode(target.keyword)
+        return when (provider) {
+            MapProvider.AMAP -> "androidamap://navi2SpecialDest?destType=$destType"
+            MapProvider.BAIDU -> "baidumap://map/navi?query=$encoded&src=hypercar"
+            MapProvider.GOOGLE -> "google.navigation:q=$encoded"
         }
     }
 }

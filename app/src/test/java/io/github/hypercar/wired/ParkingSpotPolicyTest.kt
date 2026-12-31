@@ -3,6 +3,7 @@ package io.github.hypercar.wired
 import io.github.hypercar.carui.MapProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ParkingSpotPolicyTest {
@@ -67,5 +68,28 @@ class ParkingSpotPolicyTest {
         assertEquals("", ParkingSpotPolicy.formatAccuracyLabel(0f))
         assertEquals("", ParkingSpotPolicy.formatAccuracyLabel(-5f))
         assertEquals("", ParkingSpotPolicy.formatAccuracyLabel(Float.NaN))
+    }
+
+    @Test
+    fun parseDumpsysLocations_handlesMixedProvidersAndInvalidEntries() {
+        val nowMs = 1_700_000_000_000L
+        val output = """
+            last location=Location[network 32.032100,118.592640 hAcc=30.0 et=+17m0s134ms ...]
+            last location=Location[fused 32.032351,118.592886 hAcc=550.0 et=+55s956ms ...]
+            last location=null
+            last location=Location[gps 32.032500,118.593000 et=+1s ...]
+            last location=Location[gps 0.0,0.0 hAcc=10.0 ...]
+            last location=Location[gps 95.0,118.0 hAcc=10.0 ...]
+            last location=Location[gps 32.0,200.0 hAcc=10.0 ...]
+        """.trimIndent()
+        val samples = ParkingSpotPolicy.parseDumpsysLocations(output, nowMs)
+        assertEquals(3, samples.size)
+        assertEquals(32.032100, samples[0].latitude, 1e-6)
+        assertEquals(118.592640, samples[0].longitude, 1e-6)
+        assertEquals(30.0f, samples[0].accuracyMeters, 1e-3f)
+        assertEquals(550.0f, samples[1].accuracyMeters, 1e-3f)
+        assertEquals(0f, samples[2].accuracyMeters, 1e-3f)
+        assertTrue(ParkingSpotPolicy.parseDumpsysLocations("", 1L).isEmpty())
+        assertTrue(ParkingSpotPolicy.parseDumpsysLocations("last location=null", 1L).isEmpty())
     }
 }

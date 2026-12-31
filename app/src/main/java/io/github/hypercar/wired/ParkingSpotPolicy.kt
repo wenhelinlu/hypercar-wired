@@ -59,6 +59,21 @@ internal object ParkingSpotPolicy {
             "geo:$lat,$lon?q=$lat,$lon(%E5%81%9C%E8%BD%A6%E4%BD%8D%E7%BD%AE)"
     }
 
+    fun parseDumpsysLocations(output: String, nowMs: Long): List<LocationSample> {
+        val regex = Regex("""Location\[\s*(\w+)\s+(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)(?:[^\]]*?\bhAcc=(\d+(?:\.\d+)?))?""")
+        val result = mutableListOf<LocationSample>()
+        for (match in regex.findAll(output)) {
+            val lat = match.groupValues[2].toDoubleOrNull() ?: continue
+            val lon = match.groupValues[3].toDoubleOrNull() ?: continue
+            if (!lat.isFinite() || !lon.isFinite()) continue
+            if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) continue
+            if (lat == 0.0 && lon == 0.0) continue
+            val hAcc = match.groupValues[4].toFloatOrNull() ?: 0f
+            result.add(LocationSample(lat, lon, hAcc, nowMs))
+        }
+        return result
+    }
+
     fun formatAccuracyLabel(accuracyMeters: Float): String {
         return if (accuracyMeters.isFinite() && accuracyMeters > 0f) {
             "±${accuracyMeters.toInt().coerceAtLeast(1)}m"

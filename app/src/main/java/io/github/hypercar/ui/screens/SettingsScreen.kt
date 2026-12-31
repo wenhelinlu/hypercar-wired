@@ -230,6 +230,7 @@ fun SettingsScreen(
                                 SettingsMenuItem(stringResource(R.string.phone_developer_menu), icon = Icons.Rounded.Code) { open(SettingsPage.Developer) }
                             }
                         }
+                        CommutePlacesCard()
                     }
                     SettingsPage.Car -> {
                         if (target != ProjectionTarget.Browser) AutoConnectSection(startup)

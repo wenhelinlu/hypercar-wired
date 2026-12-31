@@ -34,7 +34,10 @@ import androidx.compose.material.icons.rounded.LocalGasStation
 import androidx.compose.material.icons.rounded.LocalParking
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,10 +67,13 @@ import kotlinx.coroutines.delay
 
 private val CommuteCardShape = RoundedCornerShape(18.dp)
 private val CommuteDateFormat = DateTimeFormatter.ofPattern("MM月dd日")
+private val ClockHourMinFormat = DateTimeFormatter.ofPattern("HH:mm")
+private val ClockSecFormat = DateTimeFormatter.ofPattern("ss")
+private val ClockFullDateFormat = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
 
 /**
- * Multi-page container for the right home card (Music <-> Smart Commute).
- * Supports both vertical swipe gestures and a compact top-right switcher pill.
+ * Multi-page container for the right home card (Music <-> Smart Commute <-> Big Clock).
+ * Supports directional vertical swipe gestures and a compact top-right 3-tab switcher pill.
  */
 @Composable
 internal fun RightCardDeck(
@@ -76,6 +83,7 @@ internal fun RightCardDeck(
     modifier: Modifier,
     musicContent: @Composable (Modifier) -> Unit,
     commuteContent: @Composable (Modifier) -> Unit,
+    clockContent: @Composable (Modifier) -> Unit,
 ) {
     val density = LocalDensity.current
     val dragThresholdPx = remember(density) { with(density) { 48.dp.toPx() } }
@@ -105,7 +113,8 @@ internal fun RightCardDeck(
             targetState = page,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                val upward = targetState == RightCardPage.COMMUTE
+                val upward = targetState.ordinal > initialState.ordinal ||
+                    (initialState == RightCardPage.CLOCK && targetState == RightCardPage.MUSIC)
                 (fadeIn(tween(220)) + slideInVertically(tween(220)) { h ->
                     if (upward) h / 12 else -h / 12
                 }) togetherWith (fadeOut(tween(180)) + slideOutVertically(tween(180)) { h ->
@@ -117,6 +126,7 @@ internal fun RightCardDeck(
             when (activePage) {
                 RightCardPage.MUSIC -> musicContent(Modifier.fillMaxSize())
                 RightCardPage.COMMUTE -> commuteContent(Modifier.fillMaxSize())
+                RightCardPage.CLOCK -> clockContent(Modifier.fillMaxSize())
             }
         }
 
@@ -148,6 +158,13 @@ internal fun RightCardDeck(
                     dark = dark,
                     onClick = { onPageChange(RightCardPage.COMMUTE) },
                 )
+                DeckSwitchTab(
+                    icon = Icons.Rounded.Schedule,
+                    contentDescription = "时钟",
+                    selected = page == RightCardPage.CLOCK,
+                    dark = dark,
+                    onClick = { onPageChange(RightCardPage.CLOCK) },
+                )
             }
         }
     }
@@ -165,7 +182,7 @@ private fun DeckSwitchTab(
     val inactiveTint = if (dark) Color.White.copy(alpha = 0.65f) else Color(0xFF55555A)
     Box(
         modifier = Modifier
-            .size(width = 32.dp, height = 26.dp)
+            .size(width = 30.dp, height = 26.dp)
             .clip(CircleShape)
             .background(if (selected) activeBg else Color.Transparent)
             .clickable(onClick = onClick),
@@ -175,7 +192,7 @@ private fun DeckSwitchTab(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (selected) Color.White else inactiveTint,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(15.dp),
         )
     }
 }
@@ -213,6 +230,17 @@ internal fun CommuteSmartCard(
     val isWeekend = now.dayOfWeek == DayOfWeek.SATURDAY || now.dayOfWeek == DayOfWeek.SUNDAY
     val rec = CommuteCardPolicy.recommendForHour(now.hour, isWeekend)
     val dateText = remember(now.toLocalDate()) { now.format(CommuteDateFormat) }
+    val homePlace = CarUiSettings.homePlace
+    val workPlace = CarUiSettings.workPlace
+
+    fun subtitleFor(target: CommuteTarget): String {
+        val place = if (target == CommuteTarget.HOME) homePlace else workPlace
+        return when {
+            place.name.isNotBlank() -> place.name
+            place.hasCoordinates -> "已保存常用坐标"
+            else -> "手机设置可录入地址"
+        }
+    }
 
     fun trigger(target: CommuteTarget) {
         if (blocked) return
@@ -240,11 +268,10 @@ internal fun CommuteSmartCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Header row: leave right space for the floating deck switcher pill.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = 82.dp),
+                    .padding(end = 108.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Row(
@@ -283,7 +310,6 @@ internal fun CommuteSmartCard(
                 )
             }
 
-            // Primary commute actions: Home & Work ordered by recommendation.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -292,6 +318,7 @@ internal fun CommuteSmartCard(
             ) {
                 CommutePrimaryButton(
                     target = rec.primary,
+                    subtitle = subtitleFor(rec.primary),
                     recommended = true,
                     opening = pendingTarget == rec.primary,
                     enabled = !blocked,
@@ -303,6 +330,7 @@ internal fun CommuteSmartCard(
                 )
                 CommutePrimaryButton(
                     target = rec.secondary,
+                    subtitle = subtitleFor(rec.secondary),
                     recommended = false,
                     opening = pendingTarget == rec.secondary,
                     enabled = !blocked,
@@ -314,7 +342,6 @@ internal fun CommuteSmartCard(
                 )
             }
 
-            // 2x2 nearby POI shortcut grid.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -397,37 +424,8 @@ internal fun CommuteSmartCard(
                 }
             }
 
-            // Bottom contextual bar.
             when {
-                navActive -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF30D158).copy(alpha = if (dark) 0.22f else 0.14f))
-                            .clickable(onClick = onOpenMap)
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Navigation,
-                            contentDescription = null,
-                            tint = Color(0xFF30D158),
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "导航进行中 · 点此返回全屏地图",
-                            color = if (dark) Color(0xFF8EF5A8) else Color(0xFF1A7F37),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                navActive -> NavActivePill(dark = dark, onOpenMap = onOpenMap)
                 blocked -> {
                     Box(
                         modifier = Modifier
@@ -454,7 +452,7 @@ internal fun CommuteSmartCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "上下滑动或点右上角切换音乐",
+                            text = "上下滑或点右上角切换卡片",
                             color = sub.copy(alpha = 0.8f),
                             fontSize = 11.sp,
                             maxLines = 1,
@@ -468,8 +466,235 @@ internal fun CommuteSmartCard(
 }
 
 @Composable
+internal fun ClockDateCard(
+    modifier: Modifier,
+    music: NowPlaying,
+    navActive: Boolean,
+    onOpenMusic: () -> Unit,
+    onOpenMap: () -> Unit,
+) {
+    val dark = CarDark
+    val ink = if (dark) Color(0xFFF7F7FC) else Color(0xFF1C1C1E)
+    val sub = if (dark) Color(0xFFAEAEB2) else Color(0xFF636366)
+    val cardBg = if (dark) {
+        Brush.linearGradient(listOf(Color(0xF0151822), Color(0xF01E2230)))
+    } else {
+        Brush.linearGradient(listOf(Color(0xF5FFFFFF), Color(0xF2EEF2F8)))
+    }
+
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000L)
+            now = LocalDateTime.now()
+        }
+    }
+
+    val hour = now.hour
+    val isDaytime = hour in 6..18
+    val periodLabel = when (hour) {
+        in 5..8 -> "清晨"
+        in 9..11 -> "上午"
+        in 12..13 -> "中午"
+        in 14..17 -> "下午"
+        in 18..22 -> "晚上"
+        else -> "深夜"
+    }
+    val weekdayLabel = when (now.dayOfWeek) {
+        DayOfWeek.MONDAY -> "星期一"
+        DayOfWeek.TUESDAY -> "星期二"
+        DayOfWeek.WEDNESDAY -> "星期三"
+        DayOfWeek.THURSDAY -> "星期四"
+        DayOfWeek.FRIDAY -> "星期五"
+        DayOfWeek.SATURDAY -> "星期六"
+        DayOfWeek.SUNDAY -> "星期日"
+    }
+    val timeText = remember(now.hour, now.minute) { now.format(ClockHourMinFormat) }
+    val secText = now.format(ClockSecFormat)
+    val dateText = remember(now.toLocalDate()) { now.format(ClockFullDateFormat) }
+
+    Box(
+        modifier
+            .graphicsLayer {
+                shadowElevation = 8f
+                shape = CommuteCardShape
+                clip = true
+            }
+            .background(cardBg, CommuteCardShape)
+            .border(
+                1.dp,
+                if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
+                CommuteCardShape,
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Top period pill (leaves right room for 3-tab switcher pill).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 108.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = if (isDaytime) Icons.Rounded.WbSunny else Icons.Rounded.NightsStay,
+                    contentDescription = null,
+                    tint = if (isDaytime) Color(0xFFFF9F0A) else Color(0xFF64D2FF),
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = periodLabel,
+                    color = sub,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+
+            // Center giant clock & date.
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = timeText,
+                        color = ink,
+                        fontSize = 58.sp,
+                        lineHeight = 60.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 10.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CarAccent.copy(alpha = if (dark) 0.24f else 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = secText,
+                            color = CarAccent,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
+                Text(
+                    text = "$dateText · $weekdayLabel",
+                    color = sub,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            // Bottom contextual bar.
+            when {
+                navActive -> NavActivePill(dark = dark, onOpenMap = onOpenMap)
+                music.playing && music.title.isNotBlank() -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
+                            )
+                            .clickable(onClick = onOpenMusic)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = CarAccent,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        val line = listOfNotNull(
+                            music.title.takeIf { it.isNotBlank() },
+                            music.artist.takeIf { it.isNotBlank() },
+                        ).joinToString(" - ")
+                        Text(
+                            text = line,
+                            color = ink.copy(alpha = 0.88f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                else -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "上下滑或点右上角切换卡片",
+                            color = sub.copy(alpha = 0.78f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavActivePill(dark: Boolean, onOpenMap: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF30D158).copy(alpha = if (dark) 0.22f else 0.14f))
+            .clickable(onClick = onOpenMap)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Navigation,
+            contentDescription = null,
+            tint = Color(0xFF30D158),
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "导航进行中 · 点此返回全屏地图",
+            color = if (dark) Color(0xFF8EF5A8) else Color(0xFF1A7F37),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun CommutePrimaryButton(
     target: CommuteTarget,
+    subtitle: String,
     recommended: Boolean,
     opening: Boolean,
     enabled: Boolean,
@@ -549,7 +774,7 @@ private fun CommutePrimaryButton(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (target == CommuteTarget.HOME) "一键导航回家" else "一键导航公司",
+                text = subtitle,
                 color = if (enabled) subFg else subFg.copy(alpha = 0.4f),
                 fontSize = 11.sp,
                 maxLines = 1,

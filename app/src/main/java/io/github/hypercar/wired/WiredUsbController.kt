@@ -719,7 +719,7 @@ object WiredUsbController {
                     0xb5 -> KeyEvent.KEYCODE_MEDIA_NEXT
                     0xb6 -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
                     0xb7 -> KeyEvent.KEYCODE_MEDIA_STOP
-                    0xcd -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                    0xcd, 0xe2 -> KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
                     else -> {
                         log("MEDIA_KEY ignored usage=0x${usage.toString(16)}")
                         return
@@ -730,6 +730,41 @@ object WiredUsbController {
                 am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
                 am.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
                 log("MEDIA_KEY dispatched usage=0x${usage.toString(16)} -> keyCode=$keyCode")
+            }
+
+            override fun onReceiverAudioTake(taken: Boolean) {
+                log("CORE receiverAudioTake=$taken")
+                if (activeVideoMode == "ui") {
+                    MusicBridge.onWiredAudioTake(taken)
+                }
+            }
+
+            override fun onVoiceAssistant() {
+                if (!running.get() || activeVideoMode != "ui") return
+                val appCtx = lastAppContext ?: context.applicationContext
+                val mode = io.github.hypercar.settings.SettingsStore.selfVoiceAssistantMode
+                log("VOICE_KEY: onVoiceAssistant mode=$mode")
+                when (mode) {
+                    "amap" -> MapController.wakeAmapVoice(appCtx)
+                    "builtin" -> io.github.hypercar.voice.VoiceAssistantController.triggerFromUi(appCtx)
+                    else -> io.github.hypercar.carui.CarVoiceAssistant.wake {
+                        running.get() && activeVideoMode == "ui"
+                    }
+                }
+            }
+
+            override fun onMicrophonePcm(owner: Long, token: Long, pcm: ByteArray, rate: Int, end: Boolean) {
+                if (!running.get() || activeVideoMode != "ui") return
+                if (owner != 0L && RustCoreBridge.nativeVoiceKeyToken() != owner) return
+                val appCtx = lastAppContext ?: context.applicationContext
+                io.github.hypercar.voice.VoiceAssistantController.onCarMicrophonePcm(
+                    context = appCtx,
+                    owner = owner,
+                    token = token,
+                    pcmBytes = pcm,
+                    rate = rate,
+                    end = end,
+                )
             }
         })
 

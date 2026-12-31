@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import io.github.hypercar.carui.CarUiSettings
 import io.github.hypercar.carui.MapApps
+import io.github.hypercar.shizuku.ShizukuTools
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -67,74 +69,90 @@ object ParkingSpotStore {
     }
 
     @SuppressLint("MissingPermission")
+    suspend fun captureCurrentLocation(context: Context, source: String = "manual"): ParkingSpot? =
+        withContext(Dispatchers.IO) {
+            val appCtx = context.applicationContext
+            val hasFine = ContextCompat.checkSelfPermission(appCtx, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+            val hasCoarse = ContextCompat.checkSelfPermission(appCtx, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+
+            var best: LocationSample? = null
+            if (hasFine || hasCoarse) {
+                val lm = appCtx.getSystemService(LocationManager::class.java)
+                if (lm != null) {
+                    val providers = buildList {
+                        if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+                        add(LocationManager.GPS_PROVIDER)
+                        add(LocationManager.NETWORK_PROVIDER)
+                    }.filter { runCatching { lm.allProviders.contains(it) }.getOrDefault(false) }
+
+                    val now = System.currentTimeMillis()
+                    val samples = providers.mapNotNull { provider ->
+                        runCatching { lm.getLastKnownLocation(provider) }.getOrNull()?.toSample()
+                    }.toMutableList()
+
+                    best = ParkingSpotPolicy.pickBestLocation(samples, now)
+                    val needsFresh = best == null ||
+                        now - best.timeMs > 60_000L ||
+                        best.accuracyMeters <= 0f ||
+                        best.accuracyMeters > 80f
+
+                    if (needsFresh && Build.VERSION.SDK_INT >= 30) {
+                        val live = fetchCurrentLocation(lm, providers, appCtx)
+                        if (live != null) {
+                            samples.add(live)
+                            best = ParkingSpotPolicy.pickBestLocation(samples, System.currentTimeMillis()) ?: live
+                        }
+                    }
+                }
+            }
+
+            // Fallback via Root/Shizuku dumpsys location when runtime location permission isn't granted.
+            var resolvedSource = source
+            if (best == null && ShizukuTools.isReady) {
+                val dump = runCatching {
+                    ShizukuTools.exec("dumpsys location | grep -E 'last location=Location\\[' | head -n 16", 3_000)
+                }.getOrNull()
+                val now = System.currentTimeMillis()
+                val parsed = dump?.takeIf { it.ok }?.out?.let {
+                    ParkingSpotPolicy.parseDumpsysLocations(it, now)
+                }.orEmpty()
+                best = ParkingSpotPolicy.pickBestLocation(parsed, now)
+                if (best != null) resolvedSource = "$source-shell"
+            }
+
+            val chosen = best ?: return@withContext null
+            val address = reverseGeocode(appCtx, chosen.latitude, chosen.longitude)
+            ParkingSpot(
+                latitude = chosen.latitude,
+                longitude = chosen.longitude,
+                accuracyMeters = chosen.accuracyMeters,
+                recordedAtMs = System.currentTimeMillis(),
+                address = address,
+                source = resolvedSource,
+            )
+        }
+
     fun recordOnDisconnect(context: Context, source: String = "wired") {
         if (!CarUiSettings.autoRecordParking) return
         val appCtx = context.applicationContext
         init(appCtx)
 
-        val hasFine = ContextCompat.checkSelfPermission(appCtx, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        val hasCoarse = ContextCompat.checkSelfPermission(appCtx, Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (!hasFine && !hasCoarse) {
-            Log.i(TAG, "PARKING: skip auto-record (no location permission)")
-            return
-        }
-
         scope.launch {
-            val lm = appCtx.getSystemService(LocationManager::class.java) ?: return@launch
-            val providers = buildList {
-                if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
-                add(LocationManager.GPS_PROVIDER)
-                add(LocationManager.NETWORK_PROVIDER)
-            }.filter { runCatching { lm.allProviders.contains(it) }.getOrDefault(false) }
-
-            val now = System.currentTimeMillis()
-            val samples = providers.mapNotNull { provider ->
-                runCatching { lm.getLastKnownLocation(provider) }.getOrNull()?.toSample()
-            }.toMutableList()
-
-            var best = ParkingSpotPolicy.pickBestLocation(samples, now)
-            val needsFresh = best == null ||
-                now - best.timeMs > 60_000L ||
-                best.accuracyMeters <= 0f ||
-                best.accuracyMeters > 80f
-
-            if (needsFresh && Build.VERSION.SDK_INT >= 30) {
-                val live = fetchCurrentLocation(lm, providers, appCtx)
-                if (live != null) {
-                    samples.add(live)
-                    best = ParkingSpotPolicy.pickBestLocation(samples, System.currentTimeMillis()) ?: live
-                }
-            }
-
-            val chosen = best ?: run {
-                Log.i(TAG, "PARKING: no usable location on disconnect")
+            val saved = captureCurrentLocation(appCtx, source)
+            if (saved == null) {
+                Log.i(TAG, "PARKING: no usable location on disconnect (perm/shell unavailable)")
                 return@launch
             }
-            val saved = ParkingSpot(
-                latitude = chosen.latitude,
-                longitude = chosen.longitude,
-                accuracyMeters = chosen.accuracyMeters,
-                recordedAtMs = System.currentTimeMillis(),
-                address = "",
-                source = source,
-            )
             persist(appCtx, saved)
             Log.i(
                 TAG,
                 "PARKING: recorded (${String.format(Locale.US, "%.5f", saved.latitude)}, " +
                     "${String.format(Locale.US, "%.5f", saved.longitude)}) " +
-                    "${ParkingSpotPolicy.formatAccuracyLabel(saved.accuracyMeters)} source=$source",
+                    "${ParkingSpotPolicy.formatAccuracyLabel(saved.accuracyMeters)} " +
+                    "source=${saved.source} addr=${saved.address}",
             )
-
-            // Best-effort reverse geocode for a human-readable street/POI label.
-            val address = reverseGeocode(appCtx, saved.latitude, saved.longitude)
-            if (address.isNotBlank() && _spot.value?.recordedAtMs == saved.recordedAtMs) {
-                val updated = saved.copy(address = address)
-                persist(appCtx, updated)
-                Log.i(TAG, "PARKING: resolved address=$address")
-            }
         }
     }
 

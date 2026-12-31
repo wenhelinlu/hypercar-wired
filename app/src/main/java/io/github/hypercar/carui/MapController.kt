@@ -307,14 +307,14 @@ object MapController {
         val launched = if (targetDisplayId > 0 && io.github.hypercar.shizuku.ShizukuTools.isReady) {
             val cmd = if (provider == MapProvider.AMAP) {
                 val ucarUri = uri.replaceFirst("androidamap://", "amapuriucar://")
-                "am start --display $targetDisplayId --windowingMode 1 -f 0x18000000 -a com.ucar.intent.action.UCAR " +
+                "am start --display $targetDisplayId --windowingMode 1 --activity-no-animation -f 0x18000000 -a com.ucar.intent.action.UCAR " +
                     "-c com.ucar.intent.category.UCAR " +
                     "-n ${provider.packageName}/com.autonavi.map.activity.UcarSplashActivity " +
                     "--ez isUcarMode true --ei screenMode 1 --ei displayId $targetDisplayId " +
                     "--ez isUCarNaviUseVerticalScreenLayout false " +
                     "-d ${io.github.hypercar.shizuku.shellQuote(ucarUri)}"
             } else {
-                "am start --display $targetDisplayId --windowingMode 1 -f 0x18000000 -a android.intent.action.VIEW " +
+                "am start --display $targetDisplayId --windowingMode 1 --activity-no-animation -f 0x18000000 -a android.intent.action.VIEW " +
                     "-p ${provider.packageName} -d ${io.github.hypercar.shizuku.shellQuote(uri)}"
             }
             runCatching { io.github.hypercar.shizuku.ShizukuTools.exec(cmd).ok }.getOrDefault(false)
@@ -344,7 +344,8 @@ object MapController {
         val appCtx = context.applicationContext
         scope.launch {
             val provider = MapApps.selected(appCtx) ?: return@launch
-            val uri = CommuteCardPolicy.buildShortcutUri(provider, target)
+            val savedPlace = CarUiSettings.savedCommutePlace(target)
+            val uri = CommuteCardPolicy.buildShortcutUri(provider, target, savedPlace)
             var targetDisplayId = mapDisplayId.takeIf { it > 0 } ?: MapPreview.currentDisplayId.takeIf { it > 0 } ?: -1
             if (targetDisplayId <= 0) {
                 requestEnter()
@@ -358,20 +359,23 @@ object MapController {
             if (targetDisplayId > 0 && io.github.hypercar.shizuku.ShizukuTools.isReady) {
                 val cmd = if (provider == MapProvider.AMAP) {
                     val ucarUri = uri.replaceFirst("androidamap://", "amapuriucar://")
-                    "am start --display $targetDisplayId --windowingMode 1 -f 0x18000000 -a com.ucar.intent.action.UCAR " +
+                    "am start --display $targetDisplayId --windowingMode 1 --activity-no-animation -f 0x18000000 -a com.ucar.intent.action.UCAR " +
                         "-c com.ucar.intent.category.UCAR " +
                         "-n ${provider.packageName}/com.autonavi.map.activity.UcarSplashActivity " +
                         "--ez isUcarMode true --ei screenMode 1 --ei displayId $targetDisplayId " +
                         "--ez isUCarNaviUseVerticalScreenLayout false " +
                         "-d ${io.github.hypercar.shizuku.shellQuote(ucarUri)}"
                 } else {
-                    "am start --display $targetDisplayId --windowingMode 1 -f 0x18000000 -a android.intent.action.VIEW " +
+                    "am start --display $targetDisplayId --windowingMode 1 --activity-no-animation -f 0x18000000 -a android.intent.action.VIEW " +
                         "-p ${provider.packageName} -d ${io.github.hypercar.shizuku.shellQuote(uri)}"
                 }
                 ok = runCatching { io.github.hypercar.shizuku.ShizukuTools.exec(cmd).ok }.getOrDefault(false)
             }
             if (ok) requestEnter()
-            HyperCarRepo.log("CARUI-COMMUTE: shortcut=${target.id} provider=${provider.id} display=$targetDisplayId ok=$ok")
+            HyperCarRepo.log(
+                "CARUI-COMMUTE: shortcut=${target.id} provider=${provider.id} display=$targetDisplayId " +
+                    "hasCoords=${savedPlace?.hasCoordinates == true} hasName=${savedPlace?.name?.isNotBlank() == true} ok=$ok",
+            )
         }
     }
 

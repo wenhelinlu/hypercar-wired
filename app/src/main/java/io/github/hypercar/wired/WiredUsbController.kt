@@ -87,6 +87,10 @@ object WiredUsbController {
     @Volatile private var uiCaster: SpikeCaster? = null
     @Volatile private var privateHome: CarHomePresentation? = null
     @Volatile private var codecRecoveryAttempts = 0
+    private val mapLifecycleExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "wired-map-lifecycle").apply { isDaemon = true }
+    }
+    @Volatile private var touchRouteLogs = 0
 
     internal fun computeAdaptiveBitrateBps(expandedApp: Boolean, navActive: Boolean, thermalStatus: Int): Int {
         val base = when {
@@ -136,6 +140,7 @@ object WiredUsbController {
         activeEnableAudio = enableAudio
         activeEnableTone = enableTone && enableAudio
         codecRecoveryAttempts = 0
+        touchRouteLogs = 0
         _state.value = _state.value.copy(
             running = true,
             busy = false,
@@ -175,8 +180,12 @@ object WiredUsbController {
 
     fun forceKeyFrame() {
         testEncoder?.requestKeyFrame()
-        uiCaster?.requestSyncFrame()
-        main.post { CarHomeWindow.current?.refreshFrame() }
+        if (MapController.mapActive) {
+            MapController.requestKeyFrame()
+        } else {
+            uiCaster?.requestSyncFrame()
+            main.post { CarHomeWindow.current?.refreshFrame() }
+        }
         Log.i(TAG, "FORCE_KEY_FRAME broadcast dispatched (mode=$activeVideoMode)")
     }
 
@@ -259,11 +268,15 @@ object WiredUsbController {
         home?.context?.applicationContext?.let {
             io.github.hypercar.carui.MusicNotificationListener.sync(it)
         }
-        Thread({
-            runCatching { kotlinx.coroutines.runBlocking { MapPreview.release() } }
-        }, "wired-map-release").apply {
-            isDaemon = true
-            start()
+        mapLifecycleExecutor.execute {
+            runCatching {
+                kotlinx.coroutines.runBlocking {
+                    MapController.stop()
+                    MapPreview.release()
+                }
+            }.onFailure { t ->
+                Log.w(TAG, "wired map teardown failed: ${t.message}", t)
+            }
         }
         if (home != null) {
             main.post {
@@ -650,8 +663,12 @@ object WiredUsbController {
 
             override fun onForceKeyFrame() {
                 testEncoder?.requestKeyFrame()
-                uiCaster?.requestSyncFrame()
-                main.post { CarHomeWindow.current?.refreshFrame() }
+                if (MapController.mapActive) {
+                    MapController.requestKeyFrame()
+                } else {
+                    uiCaster?.requestSyncFrame()
+                    main.post { CarHomeWindow.current?.refreshFrame() }
+                }
             }
 
             override fun onMediaKey(usage: Int) {
@@ -687,11 +704,27 @@ object WiredUsbController {
                 if (privateHome != null) {
                     val frame = CarTouchFrame.fromNative(action, pointers) ?: return
                     if (MapController.mapActive) {
+                        if (touchRouteLogs < 5) {
+                            touchRouteLogs++
+                            log("TOUCH-ROUTE: -> MapController (mapDisplay=${MapController.fullscreenDisplayId} fullscreenInput=${MapController.fullscreenInputActive})")
+                        }
                         MapController.onWiredTouch(frame)
                         return
                     }
                     main.post {
-                        CarHomeWindow.current?.dispatchCarTouch(frame)
+                        val win = CarHomeWindow.current
+                        if (win == null) {
+                            if (touchRouteLogs < 5) {
+                                touchRouteLogs++
+                                log("TOUCH-ROUTE: dropped (CarHomeWindow.current == null)")
+                            }
+                            return@post
+                        }
+                        if (touchRouteLogs < 5) {
+                            touchRouteLogs++
+                            log("TOUCH-ROUTE: -> CarHomeWindow display=${win.displayId} attached=${win.root.isAttachedToWindow} action=${frame.action} (${frame.x},${frame.y})")
+                        }
+                        win.dispatchCarTouch(frame)
                     }
                     return
                 }
@@ -824,16 +857,14 @@ object WiredUsbController {
                                 io.github.hypercar.carui.MusicNotificationListener.sync(appCtx, forceLog = true)
                                 caster.setPushing(true)
                                 caster.requestSyncFrame()
-                                Thread({
+                                mapLifecycleExecutor.execute {
+                                    if (!running.get() || uiCaster !== caster) return@execute
                                     try {
                                         kotlinx.coroutines.runBlocking { MapController.init(appCtx, caster) }
-                                        log("MapController.init ok for ${VIDEO_WIDTH}x${VIDEO_HEIGHT}")
+                                        log("MapController.init ok for ${VIDEO_WIDTH}x${VIDEO_HEIGHT} (mapActive=${MapController.mapActive})")
                                     } catch (t: Throwable) {
                                         Log.w(TAG, "MapController.init failed: ${t.message}", t)
                                     }
-                                }, "wired-map-init").apply {
-                                    isDaemon = true
-                                    start()
                                 }
                                 log("UI mode started via private CarHomePresentation display=${pres.displayId} ${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS} ($encInfo)")
                             } catch (t: Throwable) {

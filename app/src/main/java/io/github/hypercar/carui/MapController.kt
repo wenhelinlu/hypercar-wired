@@ -165,12 +165,39 @@ object MapController {
     private var touchAdmission: IMapCardTouchAdmission? = null
 
     suspend fun init(context: Context, home: SpikeCaster) = transitions.withLock {
-        appContext = context.applicationContext
-        MapPreview.init(context)
-        homeCaster = home
-        W = CarUiCaster.plan.width
-        H = CarUiCaster.plan.height
-        MapPreview.resumePreview()
+        val staleOverlay = mapOverlay
+        val staleCaster = mapCaster
+        val hadStaleState = mapActive || staleOverlay != null || staleCaster != null ||
+            pageRequest.get().fullscreen || mapDisplayId > 0
+        if (hadStaleState) {
+            HyperCarRepo.log("CARUI-MAP: init 检测到残留全屏状态(mapActive=$mapActive mapDisplay=$mapDisplayId)，执行复位")
+            pageRequest.set(PageRequest(false))
+            staleOverlay?.stopPerformanceSampling()
+            staleCaster?.setPushing(false)
+            showMapPage(false)
+            finishFullscreenTouch()
+            stopImeDiagnostics()
+            staleOverlay?.retireFrames()
+            mapOverlay = null
+            mapCaster = null
+            mapDisplayId = -1
+            lockState.value = LockState.NORMAL
+            MapPreview.pauseInstrumentMapForLock(false)
+            nextLockRestoreAt = 0L
+        }
+        try {
+            appContext = context.applicationContext
+            MapPreview.init(context)
+            homeCaster = home
+            W = CarUiCaster.plan.width
+            H = CarUiCaster.plan.height
+            MapPreview.resumePreview()
+        } finally {
+            if (hadStaleState) {
+                runCatching { staleOverlay?.close() }
+                runCatching { staleCaster?.stop() }
+            }
+        }
     }
 
     /** Report the current page's canvas only to the engine that owns it. */

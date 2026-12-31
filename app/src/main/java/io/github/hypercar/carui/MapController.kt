@@ -1,6 +1,7 @@
 package io.github.hypercar.carui
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.SystemClock
 import android.view.MotionEvent
 import io.github.hypercar.R
@@ -9,6 +10,7 @@ import io.github.hypercar.session.HyperCarRepo
 import io.github.hypercar.spike.IMapCardTouchAdmission
 import io.github.hypercar.spike.SpikeCaster
 import io.github.hypercar.spike.SpikeShell
+import io.github.hypercar.wired.WiredNightModeHelper
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
@@ -37,6 +39,7 @@ object MapController {
     @Volatile private var mapCaster: SpikeCaster? = null
     @Volatile private var mapOverlay: MapHomeOverlay? = null
     @Volatile private var imeDiagnostics: MapImeDiagnostics? = null
+    @Volatile private var lastAmapNightSent: Boolean? = null
     private var mapDisplayId = -1
     internal val fullscreenDisplayId: Int get() = if (mapActive) mapDisplayId else -1
     internal val lastFullscreenFrameAtMs: Long? get() = mapOverlay?.lastFrameAtMs
@@ -164,7 +167,23 @@ object MapController {
     private var injectedAdmission: IMapCardTouchAdmission? = null
     private var touchAdmission: IMapCardTouchAdmission? = null
 
+    internal fun syncAmapNightMode(context: Context, dark: Boolean, force: Boolean = false) {
+        val appCtx = context.applicationContext
+        if (MapApps.selected(appCtx) != MapProvider.AMAP) return
+        if (!force && lastAmapNightSent == dark) return
+        lastAmapNightSent = dark
+        val ok = runCatching {
+            appCtx.sendBroadcast(WiredNightModeHelper.buildAmapNightBroadcastIntent(dark))
+            true
+        }.getOrElse { error ->
+            HyperCarRepo.log("CARUI-MAP: 同步高德日夜模式失败 dark=$dark error=${error.message}")
+            false
+        }
+        if (ok) HyperCarRepo.log("CARUI-MAP: 同步高德日夜模式 dark=$dark force=$force")
+    }
+
     suspend fun init(context: Context, home: SpikeCaster) = transitions.withLock {
+        val appCtx = context.applicationContext
         val staleOverlay = mapOverlay
         val staleCaster = mapCaster
         val hadStaleState = mapActive || staleOverlay != null || staleCaster != null ||
@@ -185,13 +204,39 @@ object MapController {
             MapPreview.pauseInstrumentMapForLock(false)
             nextLockRestoreAt = 0L
         }
+        lastAmapNightSent = null
         try {
-            appContext = context.applicationContext
+            appContext = appCtx
             MapPreview.init(context)
             homeCaster = home
             W = CarUiCaster.plan.width
             H = CarUiCaster.plan.height
             MapPreview.resumePreview()
+            val systemDark = (appCtx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val receiver = CarReceiverUi.state.value
+            val mapDark = WiredNightModeHelper.resolveEffectiveMapDark(
+                themeMode = CarUiSettings.themeMode,
+                receiverMapNight = receiver.effectiveMapNight,
+                receiverUiNight = receiver.effectiveUiNight,
+                systemDark = systemDark,
+            )
+            syncAmapNightMode(appCtx, mapDark, force = true)
+            scope.launch {
+                kotlinx.coroutines.delay(1_500L)
+                if (homeCaster === home) {
+                    val latestReceiver = CarReceiverUi.state.value
+                    val latestSystemDark = (appCtx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
+                    val latestDark = WiredNightModeHelper.resolveEffectiveMapDark(
+                        themeMode = CarUiSettings.themeMode,
+                        receiverMapNight = latestReceiver.effectiveMapNight,
+                        receiverUiNight = latestReceiver.effectiveUiNight,
+                        systemDark = latestSystemDark,
+                    )
+                    syncAmapNightMode(appCtx, latestDark, force = true)
+                }
+            }
         } finally {
             if (hadStaleState) {
                 runCatching { staleOverlay?.close() }
@@ -963,6 +1008,7 @@ object MapController {
         runCatching { mapCaster?.stop() }
         mapCaster = null
         mapDisplayId = -1
+        lastAmapNightSent = null
         homeCaster?.setSuspended(false)
         appContext = null
         homeCaster = null

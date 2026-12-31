@@ -9,8 +9,10 @@ import android.util.Log
 import android.view.KeyEvent
 import io.github.hypercar.carui.CarHomePresentation
 import io.github.hypercar.carui.CarHomeWindow
+import io.github.hypercar.carui.CarReceiverUi
 import io.github.hypercar.carui.CarTouchFrame
 import io.github.hypercar.carui.CarUiCaster
+import io.github.hypercar.carui.CarUiSettings
 import io.github.hypercar.carui.MapController
 import io.github.hypercar.carui.MapPreview
 import io.github.hypercar.core.RustCoreBridge
@@ -141,6 +143,8 @@ object WiredUsbController {
         activeEnableTone = enableTone && enableAudio
         codecRecoveryAttempts = 0
         touchRouteLogs = 0
+        CarReceiverUi.reset()
+        WiredScreenKeepAlive.acquireCpuWakeLock(appCtx)
         _state.value = _state.value.copy(
             running = true,
             busy = false,
@@ -261,6 +265,8 @@ object WiredUsbController {
             return
         }
         Log.i(TAG, "stopping wired session...")
+        WiredScreenKeepAlive.stopUiWatchdog()
+        CarReceiverUi.reset()
         _state.value = _state.value.copy(running = false, busy = false, phase = "已停止", lastLog = "会话已停止")
         val home = privateHome
         privateHome = null
@@ -342,6 +348,7 @@ object WiredUsbController {
         bridge = null
         worker?.interrupt()
         worker = null
+        WiredScreenKeepAlive.releaseCpuWakeLock()
     }
 
     private fun log(line: String) {
@@ -654,7 +661,24 @@ object WiredUsbController {
             }
 
             override fun onNightMode(night: Boolean) {
-                log("CORE nightMode=$night")
+                CarReceiverUi.setLegacyNight(night)
+                log("CORE nightMode=$night (themeMode=${CarUiSettings.themeMode})")
+                if (activeVideoMode == "ui") {
+                    main.post { CarHomeWindow.current?.refreshFrame() }
+                    if (MapController.mapActive) MapController.requestKeyFrame() else uiCaster?.requestSyncFrame()
+                }
+            }
+
+            override fun onReceiverUi(kind: String, payload: String) {
+                CarReceiverUi.handle(kind, payload, externalSource = activeVideoMode == "carwith")
+                if (kind == "uiAppearanceUpdate" || kind == "mapAppearanceUpdate") {
+                    val st = CarReceiverUi.state.value
+                    log("CORE receiverUi=$kind uiNight=${st.effectiveUiNight} mapNight=${st.effectiveMapNight}")
+                    if (activeVideoMode == "ui") {
+                        main.post { CarHomeWindow.current?.refreshFrame() }
+                        if (MapController.mapActive) MapController.requestKeyFrame() else uiCaster?.requestSyncFrame()
+                    }
+                }
             }
 
             override fun onDisplaySize(width: Int, height: Int, maxFps: Int) {
@@ -866,6 +890,23 @@ object WiredUsbController {
                                         Log.w(TAG, "MapController.init failed: ${t.message}", t)
                                     }
                                 }
+                                WiredScreenKeepAlive.startUiWatchdog(
+                                    context = appCtx,
+                                    width = VIDEO_WIDTH,
+                                    height = VIDEO_HEIGHT,
+                                    mainHandler = main,
+                                    homeCasterProvider = { uiCaster },
+                                    privateHomeProvider = { privateHome },
+                                    onUnlockMapCardRecover = {
+                                        mapLifecycleExecutor.execute {
+                                            if (!running.get() || uiCaster !== caster) return@execute
+                                            runCatching { kotlinx.coroutines.runBlocking { MapPreview.resumePreview() } }
+                                                .onFailure { t -> Log.w(TAG, "unlock map card recover failed: ${t.message}", t) }
+                                        }
+                                    },
+                                    isSessionActive = { running.get() && uiCaster === caster && CarUiCaster.wiredUiRunning },
+                                    log = ::log,
+                                )
                                 log("UI mode started via private CarHomePresentation display=${pres.displayId} ${VIDEO_WIDTH}x${VIDEO_HEIGHT}@${VIDEO_FPS} ($encInfo)")
                             } catch (t: Throwable) {
                                 Log.e(TAG, "CarHomePresentation.open failed; falling back to test card", t)

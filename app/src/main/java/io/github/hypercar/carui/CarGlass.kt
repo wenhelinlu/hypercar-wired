@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import io.github.hypercar.ui.components.GlassLightSource
 import io.github.hypercar.ui.components.glassOrNull
 import io.github.hypercar.ui.components.liquidSurface
 import io.github.hypercar.ui.theme.HyperCarTheme
+import io.github.hypercar.wired.WiredNightModeHelper
 import kotlin.math.roundToInt
 
 /** Match the wallpaper's centred ContentScale.Crop in root pixels, including viewArea offsets. */
@@ -55,8 +57,18 @@ internal fun wallpaperCrop(sourceWidth: Int, sourceHeight: Int, bounds: DisplayR
 @Composable
 internal fun CarGlassTheme(bounds: DisplayRect, content: @Composable (Bitmap?) -> Unit) {
     val receiver by CarReceiverUi.state.collectAsStateWithLifecycle()
-    val dark = CarUiSettings.themeMode.isDark(receiver.effectiveUiNight, isSystemInDarkTheme())
+    val systemDark = isSystemInDarkTheme()
+    val dark = CarUiSettings.themeMode.isDark(receiver.effectiveUiNight, systemDark)
+    val mapDark = WiredNightModeHelper.resolveEffectiveMapDark(
+        themeMode = CarUiSettings.themeMode,
+        receiverMapNight = receiver.effectiveMapNight,
+        receiverUiNight = receiver.effectiveUiNight,
+        systemDark = systemDark,
+    )
     val context = LocalContext.current
+    LaunchedEffect(mapDark) {
+        MapController.syncAmapNightMode(context, mapDark)
+    }
     val selection = CarUiSettings.wallpaper
     val wallpaper = remember(context, selection, dark) { CarWallpapers.load(context, selection, dark) }
     val lights = rememberFrost(wallpaper, bounds, rememberGlassSample(wallpaper, 64))

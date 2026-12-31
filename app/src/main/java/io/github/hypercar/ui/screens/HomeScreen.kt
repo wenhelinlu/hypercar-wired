@@ -159,6 +159,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     WiredControlCard()
+                    ParkingSpotCard()
                     StatGrid(
                         snapshot = snapshot,
                         onOpenShizuku = onOpenShizukuSettings,
@@ -220,6 +221,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 WiredControlCard()
+                ParkingSpotCard()
                 // 四枚状态芯片改成 2×2：原来单行横滑，Shizuku 在窄屏上被挤出屏幕
                 StatGrid(
                     snapshot = snapshot,

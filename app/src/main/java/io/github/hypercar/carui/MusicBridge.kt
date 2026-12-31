@@ -207,6 +207,7 @@ class MusicNotificationListener : NotificationListenerService() {
                 it.key == dialerCall.value?.popup?.id) refreshDialerCall()
             io.github.hypercar.navigation.AmapNavigation.posted(it)
             io.github.hypercar.navigation.GoogleNavigation.posted(this, it)
+            CarMessageCenter.onNotificationPosted(this, it)
         }
     }
 
@@ -356,6 +357,7 @@ class MusicNotificationListener : NotificationListenerService() {
         private fun pauseListening() {
             WechatCalls.publish(null)
             publishDialerCall(null)
+            CarMessageCenter.clear()
             val listener = connected ?: return
             if (MusicBridge.isAttachedTo(listener)) {
                 MusicBridge.detach("连接监听已暂停")
@@ -727,7 +729,7 @@ object MusicBridge {
                     if (ctx != null && controller?.packageName != pkg) {
                         // 异步拉起（Shizuku exec 是挂起函数，不能占住音乐线程）
                         launchScope.launch {
-                            val r = runCatching { launchMusicApp(ctx, pkg) }.getOrElse { "err" }
+                            val r = runCatching { launchMusicApp(ctx, pkg, allowForegroundFallback = false) }.getOrElse { "err" }
                             HyperCarRepo.log("MUSIC: 自动播放 → 拉起 $pkg（$r）")
                         }
                     }

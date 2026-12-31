@@ -9,12 +9,14 @@ import android.util.Log
 import android.view.KeyEvent
 import io.github.hypercar.carui.CarHomePresentation
 import io.github.hypercar.carui.CarHomeWindow
+import io.github.hypercar.carui.CarMessageCenter
 import io.github.hypercar.carui.CarReceiverUi
 import io.github.hypercar.carui.CarTouchFrame
 import io.github.hypercar.carui.CarUiCaster
 import io.github.hypercar.carui.CarUiSettings
 import io.github.hypercar.carui.MapController
 import io.github.hypercar.carui.MapPreview
+import io.github.hypercar.carui.MusicBridge
 import io.github.hypercar.core.RustCoreBridge
 import io.github.hypercar.headunit.HeadUnitProfiles
 import io.github.hypercar.iap2.CarPlayEndpoint
@@ -93,6 +95,9 @@ object WiredUsbController {
         Thread(r, "wired-map-lifecycle").apply { isDaemon = true }
     }
     @Volatile private var touchRouteLogs = 0
+    private val wiredSessionSeq = java.util.concurrent.atomic.AtomicLong(1L)
+    @Volatile private var sessionEverConnected = false
+    @Volatile private var lastAppContext: Context? = null
 
     internal fun computeAdaptiveBitrateBps(expandedApp: Boolean, navActive: Boolean, thermalStatus: Int): Int {
         val base = when {
@@ -143,6 +148,8 @@ object WiredUsbController {
         activeEnableTone = enableTone && enableAudio
         codecRecoveryAttempts = 0
         touchRouteLogs = 0
+        sessionEverConnected = false
+        lastAppContext = appCtx
         CarReceiverUi.reset()
         WiredScreenKeepAlive.acquireCpuWakeLock(appCtx)
         _state.value = _state.value.copy(
@@ -265,7 +272,16 @@ object WiredUsbController {
             return
         }
         Log.i(TAG, "stopping wired session...")
+        val hadConnected = sessionEverConnected
+        sessionEverConnected = false
         WiredScreenKeepAlive.stopUiWatchdog()
+        CarMessageCenter.clear()
+        runCatching { MusicBridge.onCarDisconnected() }
+        if (hadConnected) {
+            lastAppContext?.let { ctx ->
+                runCatching { ParkingSpotStore.recordOnDisconnect(ctx, "wired") }
+            }
+        }
         CarReceiverUi.reset()
         _state.value = _state.value.copy(running = false, busy = false, phase = "已停止", lastLog = "会话已停止")
         val home = privateHome
@@ -648,6 +664,7 @@ object WiredUsbController {
             override fun onState(state: String, detail: String) {
                 log("CORE state=$state detail=$detail")
                 if (state == "connected" && running.get() && coreStarted) {
+                    sessionEverConnected = true
                     startVideoOutput(context.applicationContext)
                 }
             }
@@ -879,6 +896,14 @@ object WiredUsbController {
                                 privateHome = pres
                                 CarUiCaster.wiredUiRunning = true
                                 io.github.hypercar.carui.MusicNotificationListener.sync(appCtx, forceLog = true)
+                                MusicBridge.onCarConnected(engineToken, wiredSessionSeq.incrementAndGet(), "wired_ui")
+                                if (activeEnableAudio && !activeEnableTone) {
+                                    main.postDelayed({
+                                        if (running.get() && uiCaster === caster && CarUiCaster.wiredUiRunning) {
+                                            MusicBridge.onCarAudioReady()
+                                        }
+                                    }, 1_200L)
+                                }
                                 caster.setPushing(true)
                                 caster.requestSyncFrame()
                                 mapLifecycleExecutor.execute {

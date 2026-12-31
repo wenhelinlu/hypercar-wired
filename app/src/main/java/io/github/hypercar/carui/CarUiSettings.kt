@@ -31,6 +31,14 @@ object CarUiSettings {
         private set
     var wallpaper: CarWallpaper by mutableStateOf(CarWallpaper.GUANGYING)
         private set
+    var messageBannerEnabled: Boolean by mutableStateOf(true)
+        private set
+    var messagePrivacyMode: Boolean by mutableStateOf(false)
+        private set
+    var messageAutoRead: Boolean by mutableStateOf(false)
+        private set
+    var autoRecordParking: Boolean by mutableStateOf(true)
+        private set
     fun init(context: Context) {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -48,6 +56,10 @@ object CarUiSettings {
         }.getOrDefault(CarThemeMode.AUTO)
         drivingMode = CarDrivingMode.fromPreference(p.getString("driving_mode", null))
         wallpaper = CarWallpapers.fromId(p.getString("wallpaper", CarWallpaper.GUANGYING.id))
+        messageBannerEnabled = p.getBoolean("msg_banner_enabled", true)
+        messagePrivacyMode = p.getBoolean("msg_privacy_mode", false)
+        messageAutoRead = p.getBoolean("msg_auto_read", false)
+        autoRecordParking = p.getBoolean("auto_record_parking", true)
     }
 
     internal var homeMusicRatio by mutableStateOf<Float?>(null)
@@ -113,5 +125,25 @@ object CarUiSettings {
         if (drivingMode == mode) return
         drivingMode = mode
         prefs?.edit()?.putString("driving_mode", mode.name)?.apply()
+    }
+
+    fun updateMessageBannerEnabled(enabled: Boolean) {
+        messageBannerEnabled = enabled
+        prefs?.edit()?.putBoolean("msg_banner_enabled", enabled)?.apply()
+    }
+
+    fun updateMessagePrivacyMode(enabled: Boolean) {
+        messagePrivacyMode = enabled
+        prefs?.edit()?.putBoolean("msg_privacy_mode", enabled)?.apply()
+    }
+
+    fun updateMessageAutoRead(enabled: Boolean) {
+        messageAutoRead = enabled
+        prefs?.edit()?.putBoolean("msg_auto_read", enabled)?.apply()
+    }
+
+    fun updateAutoRecordParking(enabled: Boolean) {
+        autoRecordParking = enabled
+        prefs?.edit()?.putBoolean("auto_record_parking", enabled)?.apply()
     }
 }

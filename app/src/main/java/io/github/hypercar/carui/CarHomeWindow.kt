@@ -67,6 +67,7 @@ internal class CarHomeWindow(val context: Context, private val window: Window, v
                 CompositionLocalProvider(LocalDockFocusVisible provides showDockFocus) {
                     CarHomeScreen {
                         CarSpeechPanel(Modifier.align(Alignment.TopCenter).fillMaxWidth(0.54f).padding(top = 16.dp))
+                        CarMessageBanner(Modifier.align(Alignment.TopCenter).padding(top = 12.dp, start = 16.dp, end = 16.dp))
                         CarHomeCallPopup(this@CarHomeWindow, Modifier.fillMaxSize())
                     }
                 }

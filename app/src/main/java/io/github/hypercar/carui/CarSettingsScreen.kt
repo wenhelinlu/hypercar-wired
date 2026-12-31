@@ -154,6 +154,37 @@ fun CarSettingsPage(modifier: Modifier = Modifier, musicListsAllowed: Boolean = 
         }
 
         Spacer(Modifier.height(14.dp))
+        SettingsGroup("消息播报与隐私") {
+            SettingSwitch(
+                title = "微信 / 短信悬浮通知",
+                subtitle = "行驶中在顶部弹出轻量消息条（自动过滤保活与通话）",
+                checked = CarUiSettings.messageBannerEnabled,
+                onCheckedChange = { CarUiSettings.updateMessageBannerEnabled(it) },
+            )
+            HorizontalDivider(color = CarMuted.copy(alpha = .18f))
+            SettingSwitch(
+                title = "隐私模式",
+                subtitle = "隐藏发件人与正文内容，语音播报仅提示有新消息",
+                checked = CarUiSettings.messagePrivacyMode,
+                onCheckedChange = { CarUiSettings.updateMessagePrivacyMode(it) },
+            )
+            HorizontalDivider(color = CarMuted.copy(alpha = .18f))
+            SettingSwitch(
+                title = "收到消息自动语音播报",
+                subtitle = "通过车机语音通道朗读并自动压低背景音乐",
+                checked = CarUiSettings.messageAutoRead,
+                onCheckedChange = { CarUiSettings.updateMessageAutoRead(it) },
+            )
+            HorizontalDivider(color = CarMuted.copy(alpha = .18f))
+            SettingSwitch(
+                title = "下车自动记车位",
+                subtitle = "断开车机连接时保存当前位置，方便手机步行寻车",
+                checked = CarUiSettings.autoRecordParking,
+                onCheckedChange = { CarUiSettings.updateAutoRecordParking(it) },
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
         SettingsGroup(carString(R.string.car_theme)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ThemeButton(carString(R.string.car_light), Icons.Rounded.LightMode, CarUiSettings.themeMode == CarThemeMode.LIGHT,

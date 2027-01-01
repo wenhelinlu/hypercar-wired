@@ -69,7 +69,7 @@ import kotlinx.coroutines.delay
 private val CommuteCardShape = RoundedCornerShape(18.dp)
 private val CommuteDateFormat = DateTimeFormatter.ofPattern("MM月dd日")
 private val ClockHourMinFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val ClockFullDateFormat = DateTimeFormatter.ofPattern("yyyy年MM月dd日")
+private val ClockFullDateFormat = DateTimeFormatter.ofPattern("MM月dd日")
 
 /**
  * Multi-page container for the right home card (Music <-> Smart Commute <-> Big Clock).
@@ -568,7 +568,7 @@ internal fun ClockDateCard(
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = timeText,
@@ -580,9 +580,9 @@ internal fun ClockDateCard(
                         style = TextStyle(fontFeatureSettings = "tnum"),
                     )
                     Text(
-                        text = "$dateText · $weekdayLabel",
+                        text = "$dateText $weekdayLabel",
                         color = sub,
-                        fontSize = 15.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -591,7 +591,7 @@ internal fun ClockDateCard(
                         Text(
                             text = lunarText,
                             color = CarAccent.copy(alpha = if (dark) 0.90f else 0.85f),
-                            fontSize = 13.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

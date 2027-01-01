@@ -34,7 +34,7 @@ internal object ChineseLunarFormatter {
         return if (yearInCycle in 1..60) {
             val idx = yearInCycle - 1
             val ganZhi = "${STEMS[idx % 10]}${BRANCHES[idx % 12]}"
-            "${ganZhi}年 · 农历${monthText}${dayText}"
+            "${ganZhi} · ${monthText}${dayText}"
         } else {
             "农历${monthText}${dayText}"
         }
